@@ -16,7 +16,7 @@ const missions = Array.from({ length: 10 }, (_, index) => ({
   evidence: `https://example.test/evidence/${index}`
 }));
 
-async function loadMissions(page, data = missions) {
+async function loadMissions(page, data = missions, initialCards = 6) {
   await page.clock.install({ time: before });
   await page.clock.pauseAt(before);
   await page.route('**/data/missions.json', route => route.fulfill({ json: data }));
@@ -24,7 +24,7 @@ async function loadMissions(page, data = missions) {
     contentType: 'text/html', body: '<h1>Test destination</h1>'
   }));
   await page.goto('/');
-  await expect(page.locator('.mission-card')).toHaveCount(6);
+  await expect(page.locator('.mission-card')).toHaveCount(initialCards);
 }
 
 function firstCard(page) {
@@ -39,27 +39,22 @@ test('verified missions remain navigable through the final UTC millisecond', asy
   await expect(page).toHaveURL(missions[0].url);
 });
 
-test('UTC boundary refreshes labels, actions, filters and counts without resetting pagination', async ({ page }) => {
+test('UTC boundary removes expired cards without resetting pagination or losing focus', async ({ page }) => {
   await loadMissions(page);
   await page.getByRole('button', { name: 'Show more missions' }).click();
-  await expect(page.locator('.mission-card')).toHaveCount(10);
+  await expect(page.locator('.mission-card')).toHaveCount(9);
   await firstCard(page).locator('[data-mission-action]').focus();
   await page.clock.runFor(1);
-  await expect(firstCard(page).locator('.badge')).toHaveText('Expired');
-  await expect(firstCard(page).locator('[data-mission-action]')).toHaveCount(0);
-  await expect(firstCard(page).getByRole('heading')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(firstCard(page).getByRole('link', { name: /Evidence/ })).toBeFocused();
-  await expect(page.locator('.mission-card')).toHaveCount(10);
+  await expect(firstCard(page)).toHaveCount(0);
+  await expect(page.locator('#result-count')).toBeFocused();
+  await expect(page.locator('.mission-card')).toHaveCount(8);
   await expect(page.locator('#partner-count')).toHaveText('1');
-  await expect(page.locator('#result-count')).toHaveText('10 missions match · showing 10');
-  await expect(page.locator('.badge.expired')).toHaveCount(2);
+  await expect(page.locator('#result-count')).toHaveText('7 open · 1 pending · 8 shown');
+  await expect(page.locator('.badge.expired')).toHaveCount(0);
   await expect(page.locator('.badge.pending')).toHaveCount(1);
   await expect(page.locator('[data-mission-action]')).toHaveCount(7);
-  await page.getByLabel('Verification', { exact: true }).selectOption('expired');
-  await expect(page.locator('.mission-card')).toHaveCount(2);
   await page.getByLabel('Verification', { exact: true }).selectOption('verified');
-  await expect(page.locator('#result-count')).toHaveText('7 missions match · showing 6');
+  await expect(page.locator('#result-count')).toHaveText('7 open · 0 pending · 6 shown');
   await page.getByLabel('Search missions', { exact: true }).fill('mission 1');
   await expect(page.locator('.mission-card')).toHaveCount(1);
   await expect(page.locator('#partner-count')).toHaveText('1');
@@ -79,7 +74,7 @@ for (const activation of ['click', 'keyboard', 'middle-click']) {
     });
     if (activation === 'keyboard') await page.keyboard.press('Enter');
     else await action.click({ button: activation === 'middle-click' ? 'middle' : 'left' });
-    await expect(firstCard(page).locator('.badge')).toHaveText('Expired');
+    await expect(firstCard(page)).toHaveCount(0);
     await expect(firstCard(page).locator('[data-mission-action]')).toHaveCount(0);
     await expect(page).toHaveURL('http://127.0.0.1:4173/');
     expect(destinations).toEqual([]);
@@ -103,7 +98,7 @@ test('returning to a visible tab refreshes a stale verified filter and restores 
   });
   await expect(firstCard(page)).toHaveCount(0);
   await expect(page.getByLabel('Verification', { exact: true })).toHaveValue('verified');
-  await expect(page.locator('#result-count')).toHaveText('7 missions match · showing 6');
+  await expect(page.locator('#result-count')).toHaveText('7 open · 0 pending · 6 shown');
   await expect(page.locator('#result-count')).toBeFocused();
   await expect(page.locator('#partner-count')).toHaveText('1');
   // A second boundary is scheduled from the new wall clock after resuming.
@@ -117,7 +112,7 @@ test('page restoration refreshes stale actions even if timers did not run', asyn
   await loadMissions(page);
   await page.clock.setSystemTime(boundary);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await expect(firstCard(page).locator('.badge')).toHaveText('Expired');
+  await expect(firstCard(page)).toHaveCount(0);
   await expect(firstCard(page).locator('[data-mission-action]')).toHaveCount(0);
   await expect(page.locator('#partner-count')).toHaveText('1');
 });
@@ -142,7 +137,7 @@ test('initial and filtered rendering succeed with no active element', async ({ p
   await loadMissions(page);
   await page.getByLabel('Search missions', { exact: true }).fill('mission 1');
   await expect(page.locator('.mission-card')).toHaveCount(1);
-  await expect(page.locator('#result-count')).toHaveText('1 missions match · showing 1');
+  await expect(page.locator('#result-count')).toHaveText('1 open · 0 pending · 1 shown');
 });
 
 test('malformed expiry removes recruitment actions and verified partner counts', async ({ page }) => {
@@ -150,13 +145,13 @@ test('malformed expiry removes recruitment actions and verified partner counts',
     ...mission, kind: 'organization',
     expiresAt: [undefined, null, '', 'invalid', '2027-02-29', ['2027-01-01']][index],
   } : mission);
-  await loadMissions(page, data);
+  await loadMissions(page, data, 3);
   await expect(page.locator('#partner-count')).toHaveText('0');
-  await expect(page.locator('.badge.expired')).toHaveCount(6);
-  await expect(page.locator('[data-mission-action]')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /View (task|opportunity)/ })).toHaveCount(0);
+  await expect(page.locator('.badge.expired')).toHaveCount(0);
+  await expect(page.locator('.mission-card h3')).toHaveText(data.slice(6, 9).map(m => m.title));
+  await expect(page.locator('[data-mission-action]')).toHaveCount(2);
   await page.getByLabel('Verification', { exact: true }).selectOption('verified');
-  await expect(page.locator('#result-count')).toHaveText('2 missions match · showing 2');
+  await expect(page.locator('#result-count')).toHaveText('2 open · 0 pending · 2 shown');
 });
 
 test('activation revalidates malformed expiry on a rendered action', async ({ page, context }) => {
@@ -179,8 +174,8 @@ test('activation revalidates malformed expiry on a rendered action', async ({ pa
     if (request.url() === missions[0].url) destinations.push(request.url());
   });
   await page.keyboard.press('Enter');
-  await expect(firstCard(page).locator('.badge')).toHaveText('Expired');
+  await expect(firstCard(page)).toHaveCount(0);
   await expect(action).toHaveCount(0);
-  await expect(firstCard(page).getByRole('heading')).toBeFocused();
+  await expect(page.locator('#result-count')).toBeFocused();
   expect(destinations).toEqual([]);
 });
