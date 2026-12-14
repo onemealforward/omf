@@ -88,7 +88,7 @@ try {
         [...(updated?.querySelectorAll('a') || [])].find(a => a.getAttribute('href') === focusedHref);
       const target = sameLink || updated?.querySelector('h3') || count;
       if (!sameLink) target.tabIndex = -1;
-      target.focus({ preventScroll: true });
+      target.focus({ preventScroll: target !== count });
     }
     if ((focusedInFilters && form.hidden) || (focused === more && more.hidden)) {
       count.tabIndex = -1;

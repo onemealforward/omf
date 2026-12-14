@@ -192,3 +192,27 @@ test('focus stays usable when expiry hides the focused Show more button', async 
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-mission-action]').first()).toBeFocused();
 });
+
+test('expiry of a lower task brings the focused result count into view', async ({ page }) => {
+  const data = Array.from({ length: 12 }, (_, i) => ({
+    ...missions[2], id: 'lower-' + i, title: 'Task ' + i,
+    url: 'https://example.test/lower/' + i,
+    expiresAt: i === 11 ? '2026-11-18' : '2026-11-20',
+  }));
+  await loadMissions(page, data);
+  const more = page.getByRole('button', { name: 'Show more missions' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  const actions = page.locator('[data-mission-action]');
+  await expect(actions).toHaveCount(12);
+  await actions.last().scrollIntoViewIfNeeded();
+  await actions.last().focus();
+  await expect(actions.last()).toBeInViewport();
+  await page.clock.runFor(1);
+  await expect(actions).toHaveCount(11);
+  const count = page.locator('#result-count');
+  await expect(count).toBeFocused();
+  await expect(count).toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(actions.first()).toBeFocused();
+});
