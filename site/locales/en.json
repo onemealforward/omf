@@ -1,11 +1,14 @@
 {
   "brand": "OneMealForward",
   "search": "Search missions",
-  "results": "missions match",
-  "empty": "No missions match these filters. Try another skill or clear your filters.",
+  "noResults": "No missions match your search or filters. Try changing your search or clearing the filters.",
+  "noMissions": "No verified opportunities are listed right now. Please check back later.",
   "open": "View task on GitHub",
   "verified": "Project task",
   "pending": "Pending review",
-  "expired": "Expired",
-  "example": "Example only"
+  "pendingReason": "This task is waiting for verification. Recruitment can open only after a maintainer verifies it and publishes the updated listing. No opening date is set.",
+  "example": "Example only",
+  "results": "missions match",
+  "empty": "No missions match these filters. Try another skill or clear your filters.",
+  "expired": "Expired"
 }

@@ -9,7 +9,7 @@ test('published mission, evidence, and submission links use the organization rep
   await page.goto('/');
 
   await expect(page.getByRole('link', { name: 'Contribute' })).toHaveAttribute('href', repo);
-  await expect(page.getByRole('link', { name: 'Submit an organization mission' }))
+  await expect(page.getByRole('link', { name: 'Suggest an organization task' }))
     .toHaveAttribute('href', repo + '/issues/new?template=mission.yml');
 
   const card = page.locator('.mission-card').filter({

@@ -15,7 +15,8 @@ test('expiry includes the final millisecond of the UTC day and changes at midnig
  assert.equal(filterMissions([mission],{status:'verified'},before).length,1);
  assert.equal(effectiveStatus(mission,boundary),'expired');
  assert.equal(filterMissions([mission],{status:'verified'},boundary).length,0);
- assert.equal(filterMissions([mission],{status:'expired'},boundary).length,1);
+ assert.deepEqual(filterMissions([mission], { status: 'expired' }, boundary), []);
+ assert.deepEqual(filterMissions([mission], {}, boundary), []);
  assert.equal(effectiveStatus({...mission,status:'pending'},before),'pending');
  assert.equal(effectiveStatus({...mission,status:'pending'},boundary),'expired');
 });

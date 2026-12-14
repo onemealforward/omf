@@ -25,7 +25,8 @@ function normalizeSearch(value) {
 export function filterMissions(missions, filters, now = new Date()) {
   const query = normalizeSearch((filters.search || '').trim());
   return missions.filter(m => {
-    if (m.example) return false;
+    const status = effectiveStatus(m, now);
+    if (status !== 'verified' && status !== 'pending') return false;
     const haystack = normalizeSearch([m.title, m.description, m.organization, m.skill, m.location].join(' '));
     return (!query || haystack.includes(query)) &&
       (!filters.skill || m.skill === filters.skill) &&
@@ -33,7 +34,7 @@ export function filterMissions(missions, filters, now = new Date()) {
       (!filters.language || m.languages.includes(filters.language)) &&
       (!filters.mode || m.mode === filters.mode) &&
       (!filters.effort || m.effort === filters.effort) &&
-      (!filters.status || effectiveStatus(m, now) === filters.status);
+      (!filters.status || status === filters.status);
   });
 }
 export function safeUrl(value) {

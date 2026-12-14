@@ -2,9 +2,9 @@
 
 ## Hosting
 
-GitHub Pages serves the `dist` artifact. The `Quality and Pages` workflow tests and builds on pushes to main and pull requests. Only the main-branch push/manual run can upload and deploy; PR code has read-only permissions, no secrets, no persisted checkout credentials, and no deployment job. Do not use `pull_request_target` to execute contributor code. Workflow pins are full upstream commit SHAs. No custom domain, account signup, backend, paid runners, or cloud services are needed.
+GitHub Pages serves the `dist` artifact. The `Quality and Pages` workflow tests and builds on pushes to main and pull requests. Only the main-branch push/manual run can upload and deploy; PR code has read-only permissions, no secrets, no persisted checkout credentials, and no deployment job. Do not use `pull_request_target` to execute contributor code. Workflow pins are full upstream commit SHAs. The active custom domain is `onemealforward.dev`, with HTTPS enforcement enabled in GitHub Pages. Browsing the site requires no account. The site needs no separate backend or paid runners.
 
-Use the repository's Actions page to inspect the `test` job and deployment. A successful main run publishes to https://gsel001.github.io/one-meal-forward/. Recover a failed deployment by fixing the cause through a reviewed PR and rerunning the workflow; never skip tests to publish. To roll back, propose a new revert commit through review; do not rewrite published history.
+Use the repository's Actions page to inspect the `test` job and deployment. A successful main run publishes to https://onemealforward.dev/. Recover a failed deployment by fixing the cause through a reviewed PR and rerunning the workflow; never skip tests to publish. To roll back, propose a new revert commit through review; do not rewrite published history.
 
 ## Repository protections
 
