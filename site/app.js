@@ -90,9 +90,9 @@ try {
       if (!sameLink) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
-    if (focusedInFilters && form.hidden) {
+    if ((focusedInFilters && form.hidden) || (focused === more && more.hidden)) {
       count.tabIndex = -1;
-      count.focus({ preventScroll: true });
+      count.focus({ preventScroll: focusedInFilters });
     }
     clearTimeout(expiryTimer);
     const nextExpiry = Math.min(...missions.map(expiryTime).filter(time => time > now.getTime()));

@@ -17,7 +17,8 @@ const missions = Array.from({ length: 10 }, (_, index) => ({
 }));
 
 async function loadMissions(page, data = missions, initialCards = 6) {
-  await page.clock.install({ time: before });
+  // Start early so the clock cannot advance past the pause target during setup.
+  await page.clock.install({ time: new Date(before.getTime() - 60_000) });
   await page.clock.pauseAt(before);
   await page.route('**/data/missions.json', route => route.fulfill({ json: data }));
   await page.route('https://example.test/**', route => route.fulfill({
@@ -178,4 +179,16 @@ test('activation revalidates malformed expiry on a rendered action', async ({ pa
   await expect(action).toHaveCount(0);
   await expect(page.locator('#result-count')).toBeFocused();
   expect(destinations).toEqual([]);
+});
+
+test('focus stays usable when expiry hides the focused Show more button', async ({ page }) => {
+  await loadMissions(page, missions.slice(0, 7));
+  const more = page.getByRole('button', { name: 'Show more missions' });
+  await more.focus();
+  await expect(more).toBeFocused();
+  await page.clock.runFor(1);
+  await expect(more).toBeHidden();
+  await expect(page.locator('#result-count')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-mission-action]').first()).toBeFocused();
 });
