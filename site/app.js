@@ -69,8 +69,9 @@ try {
     const focusedTitle = focused && grid.contains(focused) ? focused.closest('.mission-card')?.querySelector('h3')?.id : null;
     const focusedAction = focused?.hasAttribute('data-mission-action');
     const focusedHref = focused?.getAttribute('href');
-    const available = filterMissions(missions, {}, now);
-    const filtered = filterMissions(missions, Object.fromEntries(new FormData(form)), now);
+    // Older cached filters can include expired missions in the default view.
+    const available = missions.filter(m => ['verified', 'pending'].includes(effectiveStatus(m, now)));
+    const filtered = filterMissions(available, Object.fromEntries(new FormData(form)), now);
     grid.replaceChildren(...filtered.slice(0, limit).map(m => card(m, strings, now, render)));
     form.hidden = available.length === 0;
     const openMatches = filtered.filter(m => effectiveStatus(m, now) === 'verified').length;
@@ -88,7 +89,7 @@ try {
         [...(updated?.querySelectorAll('a') || [])].find(a => a.getAttribute('href') === focusedHref);
       const target = sameLink || updated?.querySelector('h3') || count;
       if (!sameLink) target.tabIndex = -1;
-      target.focus({ preventScroll: target !== count });
+      target.focus();
     }
     if ((focusedInFilters && form.hidden) || (focused === more && more.hidden)) {
       count.tabIndex = -1;

@@ -216,3 +216,31 @@ test('expiry of a lower task brings the focused result count into view', async (
   await page.keyboard.press('Tab');
   await expect(actions.first()).toBeFocused();
 });
+
+test('a surviving action stays visible when earlier rows expire', async ({ page }) => {
+  const data = Array.from({ length: 12 }, (_, i) => ({
+    ...missions[2], id: `row-${i}`, title: `Task ${i}`, url: `https://example.test/task/${i}`,
+    expiresAt: i < 10 ? '2026-11-18' : '2026-11-20'
+  }));
+  await loadMissions(page, data);
+  await page.getByRole('button', { name: 'Show more missions' }).press('Enter');
+  const action = page.getByRole('article', { name: 'Task 11' }).locator('[data-mission-action]');
+  await action.scrollIntoViewIfNeeded();
+  await action.focus();
+  await expect(action).toBeInViewport();
+  await page.clock.runFor(1);
+  await expect(page.locator('.mission-card')).toHaveCount(2);
+  await expect(action).toBeFocused();
+  await expect(action).toBeInViewport();
+});
+
+test('a cached filter that returns expired records cannot inflate pending counts', async ({ page }) => {
+  // Simulate the previous unfiltered view while retaining the real status helpers.
+  await page.route('**/filters.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export * from './filters.js?current';
+           export function filterMissions(records) { return records.filter(m => !m.example); }`
+  }));
+  await loadMissions(page, [missions[1], missions[9]], 1);
+  await expect(page.locator('#result-count')).toHaveText('1 open · 0 pending · 1 shown');
+});
