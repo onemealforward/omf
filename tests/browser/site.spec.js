@@ -43,7 +43,7 @@ test('developer can locate source, checks and the independent-review gate',async
  await expect(path.getByRole('link',{name:'Website code: site/'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/tree/main/site');
  await expect(path.getByRole('link',{name:'Tests: tests/'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/tree/main/tests');
  await expect(path.getByRole('link',{name:'CI results'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/actions');
- await expect(path.getByRole('link',{name:'Review the independent reviewer task'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/issues/35');
+ await expect(path.getByRole('link',{name:'Read the contributor guide'})).toHaveAttribute('href','https://github.com/onemealforward/omf/blob/main/CONTRIBUTING.md');
  await expect(path).toContainText('Founder-authored PRs need another authorized reviewer.');
  await expect(path).toContainText(/staff acceptance and actual use are separate/i);
 });
