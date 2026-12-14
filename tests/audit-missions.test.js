@@ -18,7 +18,7 @@ test('open GitHub issue passes the audit', async () => {
       requests++;
       assert.equal(url, 'https://api.github.com/repos/onemealforward/omf/issues/7');
       assert.equal(options.headers.Authorization, undefined);
-      return { ok: true, json: async () => ({ number: 7, state: 'open', html_url: mission.url }) };
+      return { ok: true, json: async () => ({ number: 7, state: 'open', locked: false, html_url: mission.url }) };
     }
   });
   assert.equal(requests, 1); assert.deepEqual(result, []);
@@ -55,7 +55,7 @@ test('authenticated requests use the GitHub token and an abort signal', async ()
       assert.equal(url, 'https://api.github.com/repos/onemealforward/omf/issues/7');
       assert.equal(options.headers.Authorization, 'Bearer test-token');
       assert.ok(options.signal instanceof AbortSignal);
-      return { ok: true, json: async () => ({ number: 7, state: 'open', html_url: mission.url }) };
+      return { ok: true, json: async () => ({ number: 7, state: 'open', locked: false, html_url: mission.url }) };
     }
   });
   assert.deepEqual(failures, []);
@@ -136,4 +136,15 @@ test('an open but locked task cannot accept volunteer comments', async () => {
     }) })
   });
   assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 is locked for comments' }]);
+});
+
+test('missing or malformed lock status cannot confirm comment availability', async () => {
+  for (const fields of [{}, { locked: null }, { locked: 'false' }, { locked: 0 }]) {
+    const failures = await auditProjectIssues([mission], { now, token: '',
+      fetchImpl: async () => ({ ok: true, json: async () => ({
+        number: 7, state: 'open', html_url: mission.url, ...fields
+      }) })
+    });
+    assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 lock status could not be verified' }]);
+  }
 });

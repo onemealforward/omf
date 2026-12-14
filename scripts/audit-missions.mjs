@@ -66,7 +66,9 @@ export async function auditProjectIssues(missions, {
         failures.push({ id: mission.id, reason: 'Issue #' + number + ' is not an open issue' });
       } else if (issue.html_url !== mission.url) {
         failures.push({ id: mission.id, reason: 'Issue #' + number + ' does not match the canonical project issue URL' });
-      } else if (issue.locked === true) {
+      } else if (typeof issue.locked !== 'boolean') {
+        failures.push({ id: mission.id, reason: 'Issue #' + number + ' lock status could not be verified' });
+      } else if (issue.locked) {
         failures.push({ id: mission.id, reason: 'Issue #' + number + ' is locked for comments' });
       }
     } catch (error) {
