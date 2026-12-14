@@ -70,7 +70,16 @@ points to the same open GitHub issue. It uses the site's status and UTC expiry
 rules, skips pending, expired, and partner records, and needs no paid monitor
 or write-access token.
 
-A failed run can mean a task closed, was moved or deleted, or GitHub's API
+Direct issue links in the homepage and first-contribution guide must point
+to current verified project tasks. The audit checks those HTML and inline
+Markdown links against the board and queries each board issue once. When
+retiring a task, remove or replace its direct links in the same PR.
+
+The run warns when a project task is within 14 days of its UTC cutoff or
+when no current project tasks remain. Review the evidence before renewing
+a listing. Warnings alone do not fail the run or change the site.
+
+A failed run can mean a direct link lacks a current listing, a task closed, was moved or deleted, or GitHub's API
 could not verify it. Inspect the linked issue before changing any listing.
 Update or remove a record only through a reviewed pull request. The workflow
 does not publish content or extend verification dates. A closed issue can

@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionableProjectIssues, auditProjectIssues } from '../scripts/audit-missions.mjs';
+import { actionableProjectIssues, auditProjectIssues, checkRecruitmentLinks, expiryWarnings } from '../scripts/audit-missions.mjs';
 const now = new Date('2026-11-18T10:00:00Z');
 const mission = { id: 'project-7', kind: 'project', status: 'verified', example: false,
   verifiedAt: '2026-11-01', expiresAt: '2026-12-01', url: 'https://github.com/onemealforward/omf/issues/7' };
@@ -88,4 +89,42 @@ test('an open issue at a different or missing canonical URL fails the audit', as
     });
     assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 does not match the canonical project issue URL' }]);
   }
+});
+
+test('homepage and beginner guide cannot keep advertising removed or expired tasks', () => {
+  const sources = {
+    'site/index.html': `<a href="${mission.url}">Volunteer</a><a href='${mission.url}'>Again</a>`,
+    'docs/first-contribution.md': `[Start](${mission.url}#issuecomment-1)`,
+    other: 'https://github.com/onemealforward/omf/issues/9 [Browse](https://github.com/onemealforward/omf/issues?q=is:open)',
+  };
+  const active = actionableProjectIssues([mission], now);
+  assert.deepEqual(checkRecruitmentLinks(sources, active), []);
+  for (const tasks of [[], [{ ...mission, expiresAt: '2026-11-17' }],
+    [{ ...mission, expiresAt: 'bad' }], [{ ...mission, status: 'pending' }]]) {
+    const current = actionableProjectIssues(tasks, now);
+    assert.deepEqual(checkRecruitmentLinks(sources, current), [
+      { id: 'site/index.html', reason: 'Direct link to #7 has no current verified project listing' },
+      { id: 'docs/first-contribution.md', reason: 'Direct link to #7 has no current verified project listing' },
+    ]);
+  }
+});
+
+test('warn 14 days before UTC cutoff, group simultaneous expiries and report an empty audit', () => {
+  const tasks = [mission, { ...mission, id: 'project-8' }];
+  assert.deepEqual(expiryWarnings(tasks, new Date('2026-11-17T23:59:59.999Z')), []);
+  assert.deepEqual(expiryWarnings(tasks, new Date('2026-11-18T00:00:00Z')), [
+    'Review before the end of 2026-12-01 UTC. Expiring tasks: project-7, project-8'
+  ]);
+  assert.match(expiryWarnings([], now)[0], /No current verified project tasks/);
+});
+
+test('retiring a project task also requires updating direct recruitment links', async () => {
+  const missions = JSON.parse(await readFile('site/data/missions.json', 'utf8'));
+  // CI checks the proposed file set. The scheduled audit also checks time and GitHub state.
+  const listed = missions.filter(m => m.kind === 'project' && m.status === 'verified' && !m.example);
+  const sources = {};
+  for (const path of ['site/index.html', 'docs/first-contribution.md']) {
+    sources[path] = await readFile(path, 'utf8');
+  }
+  assert.deepEqual(checkRecruitmentLinks(sources, listed), []);
 });
