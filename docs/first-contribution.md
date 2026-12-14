@@ -4,7 +4,7 @@
 
 ## Start with one task
 
-1. Open [public information research #6](https://github.com/gsel001/one-meal-forward/issues/6), [writing #9](https://github.com/gsel001/one-meal-forward/issues/9) or [keyboard testing #24](https://github.com/gsel001/one-meal-forward/issues/24). Read the acceptance checklist, estimated effort and existing comments. These are project tasks, not food-distribution shifts.
+1. Open [public information research #6](https://github.com/onemealforward/omf/issues/6), [writing #9](https://github.com/onemealforward/omf/issues/9) or [keyboard testing #24](https://github.com/onemealforward/omf/issues/24). Read the acceptance checklist, estimated effort and existing comments. These are project tasks, not food-distribution shifts.
 2. If someone is already working on it, ask how to help before duplicating their work. Otherwise, comment that you would like to try it. Taking a task is voluntary; the estimate is not a deadline.
 3. Do the smallest useful part. For research, check an official public source. For writing or translation, draft the text. For testing, record your browser, steps, expected result and actual result. Do not contact organizations on the project's behalf.
 4. Sign in to GitHub, scroll to the comment box in the same issue, paste your findings and choose **Comment**. You can paste drafted text or translations directly. No file editing or PR is required.
@@ -29,4 +29,4 @@ A submitted comment is not automatically accepted work. Keep replying in the sam
 
 Code changes still need a PR, tests and an authorized independent review. If you want that path, read [CONTRIBUTING.md](../CONTRIBUTING.md). If a task involves code and you only have nontechnical feedback, a useful issue comment is welcome; the code implementation remains separate.
 
-[Ask a question in Discord](https://discord.gg/8hEQ6sJA2), [Discussions](https://github.com/gsel001/one-meal-forward/discussions) or in the task itself. Discord is optional and requires a separate account; keep submissions and decisions in the GitHub task. Do not share personal information or private records in chat. Never pay to contribute.
+[Ask a question in GitHub Discussions](https://github.com/onemealforward/omf/discussions) or in the task itself. Do not share personal information or private records. Never pay to contribute.

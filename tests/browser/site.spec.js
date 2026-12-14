@@ -19,6 +19,188 @@ test('keyboard skip link, safe search and load error fallback',async({page})=>{
 });
 test('JavaScript-free fallback',async({browser})=>{const context=await browser.newContext({javaScriptEnabled:false});const page=await context.newPage();await page.goto('http://127.0.0.1:4173');await expect(page.getByRole('link',{name:'browse all beginner tasks on GitHub'})).toBeVisible();await context.close();});
 
+const searchDate = '2026-12-05';
+const searchExpires = '2026-12-31';
+
+function searchFixture(title, index, overrides = {}) {
+  return {
+    id: `accent-test-${index}`, title, description: 'Synthetic search fixture',
+    organization: 'OneMealForward', kind: 'project', skill: 'Writing', location: 'Worldwide',
+    languages: ['English'], mode: 'Online', effort: '30–60 min', status: 'verified',
+    verifiedAt: searchDate, expiresAt: searchExpires, example: false,
+    url: `https://example.test/mission/${index}`, evidence: 'https://example.test/evidence',
+    ...overrides,
+  };
+}
+
+async function openSearch(page, missions, now = `${searchDate}T12:00:00.000Z`) {
+  // Pause before navigation. Start slightly earlier so the clock cannot
+  // advance past the requested pause time while the runner sets it up.
+  await page.clock.install({ time: new Date(Date.parse(now) - 60_000) });
+  await page.clock.pauseAt(new Date(now));
+  await page.route('**/data/missions.json', route => route.fulfill({ json: missions }));
+  await page.goto('/');
+  const cards = page.locator('#mission-grid .mission-card');
+  return {
+    search: page.getByLabel('Search missions', { exact: true }),
+    cards,
+    headings: cards.getByRole('heading'),
+    verification: page.getByLabel('Verification', { exact: true }),
+  };
+}
+
+async function loadSearchFixtures(page, titles) {
+  const missions = titles.map((title, index) => searchFixture(title, index));
+  const ui = await openSearch(page, missions);
+  // Route fixtures bypass the build's mission-data validation. Check the
+  // rendered state before testing search so expired matches cannot pass.
+  const visible = missions.slice(0, 6);
+  await expect(ui.cards).toHaveCount(visible.length);
+  for (const [index, mission] of visible.entries()) {
+    const card = ui.cards.nth(index);
+    await expect(card.locator('.badge.verified')).toBeVisible();
+    await expect(card.locator('[data-mission-action]')).toHaveAttribute('href', mission.url);
+  }
+  return ui;
+}
+
+test('identically titled search results respect verification and task links', async ({ page }) => {
+  const title = 'Misión útil';
+  const missions = [
+    searchFixture(title, 0, { verifiedAt: '2026-09-06', expiresAt: searchDate }), // 90 days
+    searchFixture(title, 1, { verifiedAt: '2026-09-05', expiresAt: searchDate }), // 91 days
+    searchFixture(title, 2, { status: 'pending' }),
+    searchFixture(title, 3, { verifiedAt: '2026-12-01', expiresAt: '2026-12-04' }),
+    searchFixture(title, 4, { example: true }),
+    searchFixture(title, 5, { verifiedAt: '2026-12-06' }),
+  ];
+  const { search, cards, verification } = await openSearch(page, missions);
+  const ids = cards.getByRole('heading');
+  await search.fill('MISIO\u0301N UTIL');
+  await expect(ids).toHaveText(Array(5).fill(title));
+  await expect(cards.locator('[data-mission-action]')).toHaveCount(1);
+  await expect(cards.locator('[data-mission-action]')).toHaveAttribute('href', missions[0].url);
+  await verification.selectOption('verified');
+  await expect(cards).toHaveCount(1);
+  await expect(ids).toHaveAttribute('id', 'mission-accent-test-0');
+  await verification.selectOption('pending');
+  await expect(cards).toHaveCount(1);
+  await expect(ids).toHaveAttribute('id', 'mission-accent-test-2');
+  await expect(cards.locator('[data-mission-action]')).toHaveCount(0);
+  await verification.selectOption('expired');
+  await expect(cards.locator('.badge.expired')).toHaveCount(3);
+  await expect(cards.locator('[data-mission-action]')).toHaveCount(0);
+});
+
+test('an active normalized query stays applied when one match expires at midnight UTC', async ({ page }) => {
+  const title = 'Misión útil';
+  const missions = [
+    searchFixture(title, 0, { expiresAt: searchDate, verifiedAt: '2026-12-01' }),
+    searchFixture(title, 1),
+    searchFixture('Different active title', 2),
+  ];
+  const { search, cards, verification } = await openSearch(page, missions, `${searchDate}T23:59:59.999Z`);
+  await search.fill('MISION UTIL');
+  await verification.selectOption('verified');
+  await expect(cards.locator('[data-mission-action]')).toHaveCount(2);
+  await page.clock.runFor(1);
+  await expect(search).toHaveValue('MISION UTIL');
+  await expect(verification).toHaveValue('verified');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('[data-mission-action]')).toHaveAttribute('href', missions[1].url);
+});
+
+test('search handles accented and non-Latin input without changing displayed titles', async ({ page }) => {
+  const titles = ['Misión de apoyo', 'Año de prueba', 'Ano de prueba', 'किताब', 'कतब'];
+  const { search, headings } = await loadSearchFixtures(page, titles);
+  await expect(headings).toHaveText(titles);
+  for (const [query, title] of [
+    ['misión', titles[0]], ['mision', titles[0]], ['misio\u0301n', titles[0]],
+    ['año', titles[1]], ['ano', titles[2]], ['किताब', titles[3]], ['कतब', titles[4]],
+  ]) {
+    await search.fill(query);
+    await expect(headings, query).toHaveText([title]);
+  }
+  await search.fill('mision');
+  await page.getByLabel('Your skill').selectOption('Design');
+  await expect(headings).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.clock.runFor(1);
+  await expect(headings).toHaveText(titles);
+});
+
+
+test('all Spanish letters and accented variants work in the search input', async ({ page }) => {
+  const alphabet = [...'abcdefghijklmnñopqrstuvwxyz'];
+  const accented = [...'áéíóú'];
+  const vowels = [...'aeiou'];
+  const token = character => `qx${character}xz`;
+  const letters = [...alphabet, ...accented, 'ü'];
+  const { search, headings } = await loadSearchFixtures(page, letters.map(token));
+
+  for (const [index, character] of letters.entries()) {
+    const plain = vowels[accented.indexOf(character)] ?? character;
+    const variant = accented[vowels.indexOf(plain)];
+    const expected = [token(plain), ...(variant ? [token(variant)] : [])];
+    const title = token(character);
+    for (const query of new Set([title, title.toUpperCase(), title.normalize('NFD'), title.toUpperCase().normalize('NFD')])) {
+      await search.fill(query);
+      await expect(headings, `letter ${index + 1}: ${query}`).toHaveText(expected);
+    }
+  }
+});
+
+test('search and rendering keep punctuation, symbols and emoji literal', async ({ page }) => {
+  const asciiPunctuation = [[33, 47], [58, 64], [91, 96], [123, 126]]
+    .flatMap(([first, last]) => Array.from({ length: last - first + 1 },
+      (_, index) => String.fromCharCode(first + index)));
+  const symbols = [...asciiPunctuation, '¿', '¡', '«', '»', '“', '”', '‘', '’', '–', '—',
+    '€', '£', '…', '×', '✓', '🙂', '👩‍💻', '✈️', '✈', '<img src=x>'];
+  const token = symbol => `qx${symbol}xz`;
+  const { search, headings } = await loadSearchFixtures(page, symbols.map(token));
+  for (const symbol of symbols) {
+    const query = token(symbol);
+    await search.fill(query);
+    await expect(headings, query).toHaveText([query]);
+  }
+  await search.fill(token('<img src=x>'));
+  await expect(page.locator('#mission-grid img')).toHaveCount(0);
+});
+
+test('Spanish and English special characters also work together in one query', async ({ page }) => {
+  const title = '¿Misión? "Año" & ¡Pingüino!';
+  const { search, headings } = await loadSearchFixtures(page, [title]);
+  for (const query of [title, title.normalize('NFD'), '¿MISION? "AÑO" & ¡PINGÜINO!']) {
+    await search.fill(query);
+    await expect(headings, query).toHaveText([title]);
+  }
+  for (const query of [title.replace('ñ', 'n'), title.replace('ü', 'u'), title.replace('&', '+')]) {
+    await search.fill(query);
+    await expect(headings, query).toHaveCount(0);
+  }
+});
+
+test.describe('Turkish browser locale', () => {
+  test.use({ locale: 'tr-TR' });
+
+  test('search keeps the same casing and narrow accent rules', async ({ page }) => {
+    const titles = ['Istanbul', 'Misión útil', 'Año', 'Pingüino'];
+    const { search, headings } = await loadSearchFixtures(page, titles);
+    await expect(headings).toHaveText(titles);
+    for (const [query, title] of [
+      ['istanbul', 'Istanbul'], ['ISTANBUL', 'Istanbul'],
+      ['MISION UTIL', 'Misión útil'], ['misio\u0301n u\u0301til', 'Misión útil'],
+      ['AÑO', 'Año'], ['PINGÜINO', 'Pingüino'],
+    ]) {
+      await search.fill(query);
+      await expect(headings, query).toHaveText([title]);
+    }
+    for (const query of ['ıstanbul', 'ano', 'pinguino']) {
+      await search.fill(query);
+      await expect(headings, query).toHaveCount(0);
+    }
+  });
+});
 test('a first-time non-coder can find a task and understand comment submission',async({page},testInfo)=>{
  await page.goto('/');
  await expect(page.getByText('No coding experience required to contribute.',{exact:true})).toBeVisible();
@@ -30,19 +212,19 @@ test('a first-time non-coder can find a task and understand comment submission',
  await path.getByText('What to put in your comment').click();
  await expect(path.locator('pre')).toContainText('Public source URL and date checked:');
  await expect(path).toContainText('Do not include private contacts');
- await expect(path.getByRole('link',{name:'public information research'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/issues/6');
+ await expect(path.getByRole('link',{name:'public information research'})).toHaveAttribute('href','https://github.com/onemealforward/omf/issues/6');
  await page.getByLabel('Your skill').selectOption('Research');
  await expect(page.locator('.mission-card')).toHaveCount(4);
- await expect(page.locator('.mission-card').first().getByRole('link',{name:/View task on GitHub/})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/issues/6');
+ await expect(page.locator('.mission-card').first().getByRole('link',{name:/View task on GitHub/})).toHaveAttribute('href','https://github.com/onemealforward/omf/issues/6');
  await page.getByRole('button',{name:'Clear filters'}).click();
  await page.goto('/');await page.screenshot({path:testInfo.outputPath('participation.png')});
 });
 
 test('developer can locate source, checks and the independent-review gate',async({page})=>{
  await page.goto('/');const path=page.locator('#developers');
- await expect(path.getByRole('link',{name:'Website code: site/'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/tree/main/site');
- await expect(path.getByRole('link',{name:'Tests: tests/'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/tree/main/tests');
- await expect(path.getByRole('link',{name:'CI results'})).toHaveAttribute('href','https://github.com/gsel001/one-meal-forward/actions');
+ await expect(path.getByRole('link',{name:'Website code: site/'})).toHaveAttribute('href','https://github.com/onemealforward/omf/tree/main/site');
+ await expect(path.getByRole('link',{name:'Tests: tests/'})).toHaveAttribute('href','https://github.com/onemealforward/omf/tree/main/tests');
+ await expect(path.getByRole('link',{name:'CI results'})).toHaveAttribute('href','https://github.com/onemealforward/omf/actions');
  await expect(path.getByRole('link',{name:'Read the contributor guide'})).toHaveAttribute('href','https://github.com/onemealforward/omf/blob/main/CONTRIBUTING.md');
  await expect(path).toContainText('Founder-authored PRs need another authorized reviewer.');
  await expect(path).toContainText(/staff acceptance and actual use are separate/i);
