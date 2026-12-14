@@ -66,6 +66,8 @@ export async function auditProjectIssues(missions, {
         failures.push({ id: mission.id, reason: 'Issue #' + number + ' is not an open issue' });
       } else if (issue.html_url !== mission.url) {
         failures.push({ id: mission.id, reason: 'Issue #' + number + ' does not match the canonical project issue URL' });
+      } else if (issue.locked === true) {
+        failures.push({ id: mission.id, reason: 'Issue #' + number + ' is locked for comments' });
       }
     } catch (error) {
       failures.push({ id: mission.id, reason: 'Issue availability could not be checked (' + (error?.name || 'network error') + ')' });

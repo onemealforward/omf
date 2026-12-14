@@ -128,3 +128,12 @@ test('retiring a project task also requires updating direct recruitment links', 
   }
   assert.deepEqual(checkRecruitmentLinks(sources, listed), []);
 });
+
+test('an open but locked task cannot accept volunteer comments', async () => {
+  const failures = await auditProjectIssues([mission], { now, token: '',
+    fetchImpl: async () => ({ ok: true, json: async () => ({
+      number: 7, state: 'open', locked: true, html_url: mission.url
+    }) })
+  });
+  assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 is locked for comments' }]);
+});
