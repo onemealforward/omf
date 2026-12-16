@@ -123,6 +123,13 @@ export function compare({open, cards, focus, intake}, ref = reference, now = Dat
     }
     if (c.state !== 'open') continue;
     if (status === 'Done') problems.push('Open work marked Done #' + n);
+    if (!pinned.has(n)) {
+      // Public item creator identifies the adding account even when timeline metadata is ambiguous.
+      const bot = card.creator;
+      if (bot?.type !== 'Bot' || bot.id !== 113052574 || bot.login !== 'github-project-automation[bot]') {
+        problems.push('Could not confirm GitHub project automation creator #' + n);
+      }
+    }
     if (!pinned.has(n) && status) {
       // Fast manual triage and an incorrect default can look identical between polls.
       const created = Date.parse(card.created_at);

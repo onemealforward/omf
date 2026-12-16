@@ -15,6 +15,7 @@ function add(data, n, status = null, focus = null, type = 'Issue') {
   data.open.push(issue);
   const kind = type === 'Issue' ? 'issues' : 'pull';
   const card = {
+    creator: {type: 'Bot', id: 113052574, login: 'github-project-automation[bot]'},
     id: n + 100, project_url: root, content_type: type, archived_at: null,
     created_at: '2026-01-01T00:59:00Z',
     content: {...issue, html_url: 'https://github.com/onemealforward/omf/' + kind + '/' + n},
@@ -91,6 +92,21 @@ test('recent pre-triage is inconclusive, older triage stays visible without repe
   const later = compare(data, ref, now + 3600000);
   assert.deepEqual(later.problems, []);
   assert.equal(later.unchecked, 1);
+});
+
+test('a manual addition, lookalike bot or missing creator never verifies automatic intake', () => {
+  for (const creator of [
+    null, {type: 'User', id: 113052574, login: 'github-project-automation[bot]'},
+    {type: 'Bot', id: 1, login: 'github-project-automation[bot]'},
+    {type: 'Bot', id: 113052574, login: 'someone-else[bot]'}
+  ]) {
+    const data = fixture();
+    add(data, 900).creator = creator;
+    assert.match(compare(data).problems.join(), /automation creator/);
+  }
+  const data = fixture();
+  data.cards[0].creator = null; // Existing curated cards can have manual origins.
+  assert.deepEqual(compare(data).problems, []);
 });
 
 test('detect a same-count swap in both API results and cards', () => {
