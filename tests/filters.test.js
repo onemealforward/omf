@@ -89,3 +89,114 @@ test('invalid review windows fail closed at runtime', () => {
     assert.equal(filterMissions([mission], { status: 'verified' }, now).length, 0);
   }
 });
+
+test('extended Latin accents beyond Spanish acute vowels are preserved', () => {
+  const titles = [
+    'Café', 'Cafe',           // acute (folded) - these WILL match each other
+    'Crème', 'Creme',         // grave (preserved)
+    'Côté', 'Cote',           // circumflex (preserved)
+    'Naïve', 'Naive',         // diaeresis (preserved)
+    'São', 'Sao',             // tilde (preserved)
+    'Façon', 'Facon',         // cedilla (preserved)
+    'Île', 'Ile',             // circumflex (preserved)
+    'Être', 'Etre',           // circumflex (preserved)
+    'Rôle', 'Role',           // circumflex (preserved)
+    'Sûr', 'Sur',             // circumflex (preserved)
+    'Über', 'Uber',           // diaeresis (preserved)
+    'Ångström', 'Angstrom',   // ring (preserved)
+    'Æther', 'Aether',        // ligature (preserved)
+    'Øresund', 'Oresund',     // slash (preserved)
+    'Þing', 'Thing',          // thorn (preserved)
+    'ÿ', 'y',                 // diaeresis (preserved)
+  ];
+  const missions = titles.map((title, index) => ({ ...base, id: `ext-${index}`, title }));
+  // Most accents are preserved: each title matches only itself
+  for (let i = 2; i < titles.length; i++) {
+    assert.deepEqual(filterMissions(missions, { search: titles[i] }, now), [missions[i]], titles[i]);
+  }
+  // Acute accents (index 0, 1) are folded: Café and Cafe both match "cafe" and "café"
+  assert.deepEqual(filterMissions(missions, { search: 'cafe' }, now), [missions[0], missions[1]]);
+  assert.deepEqual(filterMissions(missions, { search: 'café' }, now), [missions[0], missions[1]]);
+  // Canonical equivalence: NFC vs NFD for non-acute accents
+  assert.deepEqual(filterMissions(missions, { search: 'crème' }, now), [missions[2]]); // Crème (NFD grave)
+  // Côté: ô (U+00F4) ≡ o + ̂ (U+0302) → NFD is "côte" (circumflex on o)
+  assert.deepEqual(filterMissions(missions, { search: 'côte' }, now), [missions[4]]);
+  assert.deepEqual(filterMissions(missions, { search: 'naïve' }, now), [missions[6]]);  // Naïve (NFD diaeresis)
+});
+
+test('non-Latin scripts are preserved and match canonically equivalent forms', () => {
+  const titles = [
+    'Москва',       // Cyrillic
+    'Αθήνα',        // Greek (with tonos on eta)
+    'किताब',        // Devanagari
+    'كتاب',         // Arabic
+    'ספר',          // Hebrew
+    '東京',         // CJK
+    '서울',         // Hangul
+  ];
+  const missions = titles.map((title, index) => ({ ...base, id: `nonlatin-${index}`, title }));
+  for (const [index, search] of titles.entries()) {
+    assert.deepEqual(filterMissions(missions, { search }, now), [missions[index]], search);
+  }
+  // Canonical equivalence: Greek precomposed vs decomposed (tonos)
+  // ή (U+03AE) ≡ η (U+03B7) + ́ (U+0301) — tonos on eta, not alpha
+  assert.deepEqual(filterMissions(missions, { search: 'Αθήνα' }, now), [missions[1]]);
+});
+
+test('search combines accented and non-accented terms', () => {
+  const mission = { ...base, title: 'Café guide', description: 'Write a guide' };
+  // Mixed queries with folded and preserved accents
+  assert.deepEqual(filterMissions([mission], { search: 'cafe guide' }, now), [mission]);
+  assert.deepEqual(filterMissions([mission], { search: 'café guide' }, now), [mission]);
+  // guidé has acute on e (folded to e) → "cafe guide" matches mission's "cafe guide"
+  assert.deepEqual(filterMissions([mission], { search: 'cafe guidé' }, now), [mission]);
+  // Search with folded accents
+  assert.deepEqual(filterMissions([mission], { search: 'cafe' }, now), [mission]);
+  assert.deepEqual(filterMissions([mission], { search: 'guide' }, now), [mission]);
+  // Case insensitivity with accents
+  assert.deepEqual(filterMissions([mission], { search: 'CAFÉ GUIDE' }, now), [mission]);
+  assert.deepEqual(filterMissions([mission], { search: 'Café Guide' }, now), [mission]);
+});
+
+test('matching policy: case folding uses default locale (not Turkish/Lithuanian)', () => {
+  // Turkish dotted I (İ U+0130) lowercases to i + combining dot above (U+0307)
+  // This is distinct from regular i (U+0069) after NFC normalization
+  const mission = { ...base, title: 'İstanbul', description: 'City' };
+  // 'İstanbul' → 'i̇stanbul' (with combining dot) ≠ 'istanbul'
+  assert.deepEqual(filterMissions([mission], { search: 'istanbul' }, now), []);
+  assert.deepEqual(filterMissions([mission], { search: 'İstanbul' }, now), [mission]);
+  assert.deepEqual(filterMissions([mission], { search: 'İSTANBUL' }, now), [mission]);
+  // German sharp S (ß) preserved, not folded to SS
+  const mission2 = { ...base, id: 'two', title: 'Straße', description: 'Street' };
+  assert.deepEqual(filterMissions([mission2], { search: 'straße' }, now), [mission2]);
+  assert.deepEqual(filterMissions([mission2], { search: 'STRASSE' }, now), []); // ß ≠ SS
+  assert.deepEqual(filterMissions([mission2], { search: 'strasse' }, now), []);  // ß ≠ ss
+  // ASCII case folding works as expected
+  const mission3 = { ...base, id: 'three', title: 'Istanbul', description: 'City' };
+  assert.deepEqual(filterMissions([mission3], { search: 'istanbul' }, now), [mission3]);
+  assert.deepEqual(filterMissions([mission3], { search: 'ISTANBUL' }, now), [mission3]);
+});
+
+test('existing filters combine with accented search', () => {
+  const mission = { ...base, title: 'Misión útil', description: 'Café', skill: 'Writing', location: 'Worldwide', languages: ['English', 'Español'], mode: 'Online', effort: '30–60 min', status: 'verified' };
+  // All six filters + accented search
+  assert.deepEqual(filterMissions([mission], { search: 'mision', skill: 'Writing', location: 'Worldwide', language: 'English', mode: 'Online', effort: '30–60 min', status: 'verified' }, now), [mission]);
+  // Wrong skill should return empty even with matching search
+  assert.deepEqual(filterMissions([mission], { search: 'mision', skill: 'Design' }, now), []);
+  // Wrong location
+  assert.deepEqual(filterMissions([mission], { search: 'mision', location: 'Detroit' }, now), []);
+  // Wrong language
+  assert.deepEqual(filterMissions([mission], { search: 'mision', language: 'French' }, now), []);
+  // Wrong mode
+  assert.deepEqual(filterMissions([mission], { search: 'mision', mode: 'In person' }, now), []);
+  // Wrong effort
+  assert.deepEqual(filterMissions([mission], { search: 'mision', effort: '1–2 hours' }, now), []);
+  // Wrong status
+  assert.deepEqual(filterMissions([mission], { search: 'mision', status: 'pending' }, now), []);
+  // Expired mission should not match even with correct search
+  const expired = { ...mission, expiresAt: '2026-11-17' };
+  assert.deepEqual(filterMissions([expired], { search: 'mision', status: 'verified' }, now), []);
+  // Example mission should not match
+  const example = { ...mission, example: true };
+  assert.deepEqual(filterMissions([example], { search: 'mision' }, now), []);
+});
