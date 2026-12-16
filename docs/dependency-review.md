@@ -90,6 +90,10 @@ Permission and credential review:
 - Jobs have timeouts (15 min `test`, 10 min `deploy`, 5 min dependency review) and CI cancels superseded runs per ref.
 - Residual risk to keep in mind: PR code still executes in CI (`npm test`, build, browser tests, and a Playwright browser download). The controls above limit it to a read-only, secretless, short-lived runner, but a first-time contributor workflow run may still need maintainer approval on the Actions page, as noted in `docs/operations.md`.
 
+### Mission Control workflow addendum
+
+The [public monitor](operations.md#public-mission-control-monitor) reuses the checkout and setup-node SHAs in the table, rechecked against their upstream tags on 2026-12-16 UTC. Its only permission is contents read for checkout. Checkout credentials do not persist. Package manager caching is off. The script uses Node built-ins and anonymous [public project reads](https://docs.github.com/en/rest/projects/items#list-items-for-an-organization-owned-project). There are no new dependencies, privileged PR events, secrets, deployments or uploads.
+
 ## 7. Existing security controls and limitations
 
 Verified from files in this repository:

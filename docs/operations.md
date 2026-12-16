@@ -6,6 +6,25 @@ GitHub Pages serves the `dist` artifact. The `Quality and Pages` workflow tests 
 
 Use the repository's Actions page to inspect the `test` job and deployment. A successful main run publishes to https://gsel001.github.io/one-meal-forward/. Recover a failed deployment by fixing the cause through a reviewed PR and rerunning the workflow; never skip tests to publish. To roll back, propose a new revert commit through review; do not rewrite published history.
 
+## Public Mission Control monitor
+
+The **Mission Control health** workflow compares the public [work board](https://github.com/orgs/onemealforward/projects/1) with open issues and PRs. Run `node scripts/mission-control.mjs` from the repository root with Node 22. It needs no installation beyond Node and no login. Run the offline cases with `node --test tests/mission-control.test.js`.
+
+- Every open issue and PR, including drafts, should have one active project card. Closed items can stay for history.
+- The [Intake](https://github.com/orgs/onemealforward/projects/1/views/15) query should match open cards without Status. An empty Intake can be healthy. The [Focus 10](https://github.com/orgs/onemealforward/projects/1/views/2) query and individual flags should match the same ten numbers.
+- [The reviewed reference](../scripts/mission-control.json) protects selected Status values and Focus membership. Intentional edits can trigger alerts. Check the live change with maintainers and update the reference through review when the new values are agreed. Add newly curated numbers to protect them. Never blindly regenerate the reference from a failing check.
+- A card outside the reference that already has Status within an hour of being added needs a human check. Someone may have triaged it between polls. Older untracked statuses are counted separately. A snapshot cannot prove how a card was added or catch every intervening change. The monitor repeats the public filter expressions independently. Check saved view settings and the auto-add rule separately.
+
+### Running and troubleshooting
+
+After merge, open Actions, select **Mission Control health**, and run it on protected main. Check that the job ran and compare the counts with GitHub. Verify the next scheduled run and the scheduled actor’s [failure notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs). No notifications are sent by the script itself. A skipped or missing run gives no assurance.
+
+The schedule targets minutes 08, 23, 38 and 53 of each hour UTC. [GitHub may delay or drop runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) and disables public schedules after 60 days of repository inactivity. Only standard [public runners](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job) are used. Disable this workflow before changing repository visibility.
+
+Exit 0 means the observed checks passed. Exit 1 means a mismatch persisted across two reads 30 seconds apart. Review the affected public numbers against the source and check for recent manual edits, new arrivals or changed filters. Exit 2 means the read was incomplete. Check public visibility, field IDs, API availability and pagination. The normal run uses five anonymous GETs. [Anonymous limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) are shared per IP. For HTTP 403 or 429, wait for the limit or access problem to clear. Other failures get one retry. Lists over ten pages fail explicitly.
+
+To pause monitoring, disable **Mission Control health** in Actions. To remove it, revert the change through review. Neither operation affects native project auto-add. Never include personal information or private coordination in public logs.
+
 ## Repository protections
 
 The launch configuration targets a main-branch ruleset requiring a pull request, one approving review, code owner review, resolved review conversations, and the `test` status check. It blocks deletion and force pushes and has no bypass actors. The bootstrap commit necessarily precedes this ruleset. Confirm the live settings at Settings → Rules → Rulesets; the launch handoff reports whether GitHub accepted them.
