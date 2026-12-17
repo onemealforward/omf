@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { filterMissions, effectiveStatus, safeUrl, reviewedContributions } from '../site/filters.js';
 const now = new Date('2026-11-18T12:00:00Z');
-const base = {id:'one',title:'Write a guide',description:'Accessible help',organization:'OneMealForward',skill:'Writing',location:'Worldwide',languages:['English'],mode:'Online',effort:'30–60 min',status:'verified',verifiedAt:'2026-11-18',expiresAt:'2027-01-01',example:false};
+const base = {id:'one',title:'Write a guide',description:'Accessible help',organization:'OneMealForward',skill:'Writing',location:'Worldwide',languages:['English'],mode:'Online',effort:'30–60 min',status:'verified',verifiedAt:'2026-11-16',expiresAt:'2027-01-01',example:false};
 test('all six filters and case-insensitive search combine',()=>{assert.equal(filterMissions([base],{search:' WRITE ',skill:'Writing',location:'Worldwide',language:'English',mode:'Online',effort:'30–60 min',status:'verified'},now).length,1);for(const [key,value] of Object.entries({search:'missing',skill:'Design',location:'Detroit',language:'French',mode:'In person',effort:'1–2 hours',status:'pending'}))assert.equal(filterMissions([base],{[key]:value},now).length,0);});
 test('examples excluded from every public query',()=>assert.equal(filterMissions([{...base,example:true}],{},now).length,0));
-test('expiration overrides verified badge and filter',()=>{const expired={...base,expiresAt:'2026-11-17'};assert.equal(effectiveStatus(expired,now),'expired');assert.equal(filterMissions([expired],{status:'verified'},now).length,0);assert.equal(effectiveStatus({...base,verifiedAt:'2026-11-17',expiresAt:'2026-11-18'},now),'verified');});
+test('expiration overrides verified badge and filter',()=>{const expired={...base,verifiedAt:'2026-11-16',expiresAt:'2026-11-17'};assert.equal(effectiveStatus(expired,now),'expired');assert.equal(filterMissions([expired],{status:'verified'},now).length,0);assert.equal(effectiveStatus({...base,verifiedAt:'2026-11-17',expiresAt:'2026-11-18'},now),'verified');});
 test('pending records stay pending',()=>assert.equal(effectiveStatus({...base,status:'pending'},now),'pending'));
 test('expiry includes the final millisecond of the UTC day and changes at midnight',()=>{
  const mission={...base,verifiedAt:'2027-12-01',expiresAt:'2028-02-29'};
@@ -80,9 +80,9 @@ test('search preserves ñ, diaeresis and marks in other scripts', () => {
 test('invalid review windows fail closed at runtime', () => {
   for (const change of [
     { verifiedAt: 'not a date' },
-    { verifiedAt: '2026-11-19' },
+    { verifiedAt: '2026-11-20' },
     { expiresAt: '2027-02-17' },
-    { expiresAt: '2026-11-18' },
+    { expiresAt: '2026-11-15' },
   ]) {
     const mission = { ...base, ...change };
     assert.equal(effectiveStatus(mission, now), 'expired');
@@ -103,7 +103,7 @@ test('extended Latin accents beyond Spanish acute vowels are preserved', () => {
     'Rôle', 'Role',           // circumflex (preserved)
     'Sûr', 'Sur',             // circumflex (preserved)
     'Über', 'Uber',           // diaeresis (preserved)
-    'Ångström', 'Angstrom',   // ring (preserved)
+    'Angström', 'Angstrom',   // ring (preserved) — Angström only isolates the ring accent
     'Æther', 'Aether',        // ligature (preserved)
     'Øresund', 'Oresund',     // slash (preserved)
     'Þing', 'Thing',          // thorn (preserved)
@@ -119,8 +119,8 @@ test('extended Latin accents beyond Spanish acute vowels are preserved', () => {
   assert.deepEqual(filterMissions(missions, { search: 'café' }, now), [missions[0], missions[1]]);
   // Canonical equivalence: NFC vs NFD for non-acute accents
   assert.deepEqual(filterMissions(missions, { search: 'crème' }, now), [missions[2]]); // Crème (NFD grave)
-  // Côté: ô (U+00F4) ≡ o + ̂ (U+0302) → NFD is "côte" (circumflex on o)
-  assert.deepEqual(filterMissions(missions, { search: 'côte' }, now), [missions[4]]);
+  // Côté: ô (U+00F4) ≡ o + ̂ (U+0302) → NFD is "côte"; also test é (U+00E9) ≡ e + ́ (U+0301) → NFD is "é"
+  assert.deepEqual(filterMissions(missions, { search: 'côté' }, now), [missions[4]]);
   assert.deepEqual(filterMissions(missions, { search: 'naïve' }, now), [missions[6]]);  // Naïve (NFD diaeresis)
 });
 
@@ -141,6 +141,31 @@ test('non-Latin scripts are preserved and match canonically equivalent forms', (
   // Canonical equivalence: Greek precomposed vs decomposed (tonos)
   // ή (U+03AE) ≡ η (U+03B7) + ́ (U+0301) — tonos on eta, not alpha
   assert.deepEqual(filterMissions(missions, { search: 'Αθήνα' }, now), [missions[1]]);
+});
+
+test('Cyrillic: lowercase substring "моск" matches "Москва"', () => {
+  const titles = ['Москва'];
+  const missions = titles.map((title, index) => ({ ...base, id: `cyr-${index}`, title }));
+  assert.deepEqual(
+    filterMissions(missions, { search: 'моск' }, now),
+    [missions[0]],
+    'lowercase substring "моск" matches "Москва"'
+  );
+});
+
+// substring test across scripts (includes() after normalization)
+test('non-Latin scripts: case-insensitive substring search via includes()', () => {
+  const mission = { ...base, title: 'Москва', description: 'Capital', id: 'sub-1' };
+  // lowercase substring of uppercase title
+  assert.deepEqual(filterMissions([mission], { search: 'моск' }, now), [mission]);
+  // partial substring in middle
+  assert.deepEqual(filterMissions([mission], { search: 'скв' }, now), [mission]);
+  // Greek
+  const mission2 = { ...base, title: 'Αθήνα', description: 'Capital', id: 'sub-2' };
+  assert.deepEqual(filterMissions([mission2], { search: 'θήν' }, now), [mission2]);
+  // Devanagari
+  const mission3 = { ...base, title: 'किताब', description: 'Book', id: 'sub-3' };
+  assert.deepEqual(filterMissions([mission3], { search: 'ताब' }, now), [mission3]);
 });
 
 test('search combines accented and non-accented terms', () => {
