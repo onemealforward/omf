@@ -65,6 +65,11 @@ library (tests/test_bootstrap.py); no pip packages are installed.
 ## Automated mission issue health check
 
 The read-only **Mission issue health** workflow runs daily and on manual dispatch.
+For a manual run, select `main` in **Run workflow** and confirm the `audit`
+job ran. The job checks the ref before checkout to prevent accidental runs
+on other branches or tags. Anyone who can edit the workflow on the selected
+ref can also change the guard.
+
 It checks that each verified project task with a current review window still
 points to the same open GitHub issue. It uses the site's status and UTC expiry
 rules, skips pending, expired, and partner records, and needs no paid monitor
