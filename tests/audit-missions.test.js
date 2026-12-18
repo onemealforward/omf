@@ -148,3 +148,36 @@ test('missing or malformed lock status cannot confirm comment availability', asy
     assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 lock status could not be verified' }]);
   }
 });
+
+test('transferred issues are reported without following the redirect', async () => {
+  let redirect;
+  const failures = await auditProjectIssues([mission], { now, token: '',
+    fetchImpl: async (_, options) => {
+      redirect = options.redirect;
+      return { ok: false, status: 301 };
+    }
+  });
+  assert.equal(redirect, 'manual');
+  assert.deepEqual(failures, [{ id: mission.id, reason: 'Issue #7 redirected from its canonical URL' }]);
+});
+
+test('unsafe issue numbers cannot round to a different API endpoint', async () => {
+  const item = { ...mission, url: mission.url.replace('/7', '/9007199254740993') };
+  let requests = 0;
+  const failures = await auditProjectIssues([item], { now, token: '',
+    fetchImpl: async () => { requests++; throw new Error('unexpected request'); }
+  });
+  assert.equal(requests, 0);
+  assert.deepEqual(failures, [{ id: mission.id, reason: 'Not a canonical project issue URL' }]);
+});
+
+test('timeouts and API outages do not report a closed task', async () => {
+  for (const [fetchImpl, reason] of [
+    [async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+      'Issue availability could not be checked (TimeoutError)'],
+    [async () => ({ ok: false, status: 503 }), 'GitHub API HTTP 503'],
+  ]) {
+    assert.deepEqual(await auditProjectIssues([mission], { now, token: '', fetchImpl }),
+      [{ id: mission.id, reason }]);
+  }
+});

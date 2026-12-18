@@ -43,8 +43,8 @@ export async function auditProjectIssues(missions, {
 } = {}) {
   const failures = [];
   for (const mission of actionableProjectIssues(missions, now)) {
-    const match = issueUrlPattern.exec(mission.url ?? '');
-    if (!match) {
+    const match = typeof mission.url === 'string' && issueUrlPattern.exec(mission.url);
+    if (!match || !Number.isSafeInteger(Number(match[1]))) {
       failures.push({ id: mission.id, reason: 'Not a canonical project issue URL' });
       continue;
     }
@@ -55,8 +55,12 @@ export async function auditProjectIssues(missions, {
         'X-GitHub-Api-Version': '2022-11-28' };
       if (token) headers.Authorization = 'Bearer ' + token;
       const response = await fetchImpl(apiBase + number, {
-        headers, signal: AbortSignal.timeout(12000)
+        headers, redirect: 'manual', signal: AbortSignal.timeout(12000)
       });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        failures.push({ id: mission.id, reason: 'Issue #' + number + ' redirected from its canonical URL' });
+        continue;
+      }
       if (!response.ok) {
         failures.push({ id: mission.id, reason: 'GitHub API HTTP ' + response.status });
         continue;
