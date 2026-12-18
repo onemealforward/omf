@@ -420,26 +420,6 @@
     "example": false
   },
   {
-    "id": "project-22",
-    "title": "Review dependency update and license procedures",
-    "description": "Run npm audit and inspect direct dependency licenses. document review of transitive changes and immutable Action pins. report vulnerabilities privately.",
-    "organization": "OneMealForward",
-    "kind": "project",
-    "location": "Worldwide",
-    "languages": [
-      "English"
-    ],
-    "skill": "Testing",
-    "mode": "Online",
-    "effort": "1–2 hours",
-    "status": "verified",
-    "verifiedAt": "2026-11-18",
-    "expiresAt": "2027-02-16",
-    "url": "https://github.com/onemealforward/omf/issues/22",
-    "evidence": "https://github.com/onemealforward/omf/issues/22",
-    "example": false
-  },
-  {
     "id": "project-23",
     "title": "Research rural and offline volunteering barriers",
     "description": "Cite three public sources. identify practical low-connectivity contribution paths. avoid collecting beneficiary stories or personal information.",
@@ -457,26 +437,6 @@
     "expiresAt": "2027-02-16",
     "url": "https://github.com/onemealforward/omf/issues/23",
     "evidence": "https://github.com/onemealforward/omf/issues/23",
-    "example": false
-  },
-  {
-    "id": "project-24",
-    "title": "Test the complete keyboard-only contribution journey",
-    "description": "Navigate from skip link through filters to a mission and contribution guide. check focus visibility and order. record browser and reproducible findings.",
-    "organization": "OneMealForward",
-    "kind": "project",
-    "location": "Worldwide",
-    "languages": [
-      "English"
-    ],
-    "skill": "Accessibility",
-    "mode": "Online",
-    "effort": "30–60 min",
-    "status": "verified",
-    "verifiedAt": "2026-11-18",
-    "expiresAt": "2027-02-16",
-    "url": "https://github.com/onemealforward/omf/issues/24",
-    "evidence": "https://github.com/onemealforward/omf/issues/24",
     "example": false
   }
 ]

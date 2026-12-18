@@ -4,7 +4,7 @@
 
 ## Start with one task
 
-1. Open [public information research #6](https://github.com/onemealforward/omf/issues/6), [writing #9](https://github.com/onemealforward/omf/issues/9) or [keyboard testing #24](https://github.com/onemealforward/omf/issues/24). Read the acceptance checklist, estimated effort and existing comments. These are project tasks, not food-distribution shifts.
+1. Open [public information research #6](https://github.com/onemealforward/omf/issues/6), [writing #9](https://github.com/onemealforward/omf/issues/9) or [zoom testing #5](https://github.com/onemealforward/omf/issues/5). Read the acceptance checklist, estimated effort and existing comments. These are project tasks, not food-distribution shifts.
 2. If someone is already working on it, ask how to help before duplicating their work. Otherwise, comment that you would like to try it. Taking a task is voluntary; the estimate is not a deadline.
 3. Do the smallest useful part. For research, check an official public source. For writing or translation, draft the text. For testing, record your browser, steps, expected result and actual result. Do not contact organizations on the project's behalf.
 4. Sign in to GitHub, scroll to the comment box in the same issue, paste your findings and choose **Comment**. You can paste drafted text or translations directly. No file editing or PR is required.

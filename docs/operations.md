@@ -61,3 +61,34 @@ is not a backup of deleted external GitHub discussions or issues.
 
 The bootstrap safety behavior is checked in CI using Python's standard
 library (tests/test_bootstrap.py); no pip packages are installed.
+
+## Automated mission issue health check
+
+The read-only **Mission issue health** workflow runs daily and on manual dispatch.
+For a manual run, select `main` in **Run workflow** and confirm the `audit`
+job ran. The job checks the ref before checkout to prevent accidental runs
+on other branches or tags. Anyone who can edit the workflow on the selected
+ref can also change the guard.
+
+It checks that each verified project task with a current review window still
+points to the same open GitHub issue. It uses the site's status and UTC expiry
+rules, skips pending, expired, and partner records, and needs no paid monitor
+or write-access token.
+
+Direct issue links in the homepage and first-contribution guide must point
+to current verified project tasks. The audit checks those HTML and inline
+Markdown links against the board and queries each board issue once. When
+retiring a task, remove or replace its direct links in the same PR.
+
+The run warns when a project task is within 14 days of its UTC cutoff or
+when no current project tasks remain. Review the evidence before renewing
+a listing. Warnings alone do not fail the run or change the site.
+
+A failed run can mean a direct link lacks a current listing, a task closed, was moved or deleted, or GitHub's API
+could not verify it. Inspect the linked issue before changing any listing.
+Update or remove a record only through a reviewed pull request. The workflow
+does not publish content or extend verification dates. A closed issue can
+still appear on the static board until a reviewed data change is deployed.
+
+To run locally with access to GitHub: `node scripts/audit-missions.mjs`.
+To test without network access: `node --test tests/audit-missions.test.js`.

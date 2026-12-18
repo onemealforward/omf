@@ -1,10 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 test('filters, reset, pagination and empty state',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
- await expect(page.locator('.mission-card')).toHaveCount(6);await expect(page.locator('#result-count')).toContainText('24 missions');
+ const missions = JSON.parse(readFileSync('site/data/missions.json', 'utf8'));
+ await expect(page.locator('.mission-card')).toHaveCount(6);
+ await expect(page.locator('#result-count')).toHaveText(`${missions.length} missions match · showing 6`);
  await page.getByRole('button',{name:'Show more missions'}).click();await expect(page.locator('.mission-card')).toHaveCount(12);
- await page.getByLabel('Your skill').selectOption('Translation');await expect(page.locator('.mission-card')).toHaveCount(4);
+ await page.getByLabel('Your skill').selectOption('Translation');await expect(page.locator('.mission-card')).toHaveCount(missions.filter(m => m.skill === 'Translation').length);
  await page.getByLabel('Search missions',{exact:true}).fill('Spanish');await expect(page.locator('.mission-card')).toHaveCount(1);
  await page.getByRole('button',{name:'Clear filters'}).click();await expect(page.locator('.mission-card')).toHaveCount(6);
  await page.getByLabel('Availability').selectOption('In person');await expect(page.locator('#empty')).toBeVisible();
