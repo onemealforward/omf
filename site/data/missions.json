@@ -438,25 +438,5 @@
     "url": "https://github.com/onemealforward/omf/issues/23",
     "evidence": "https://github.com/onemealforward/omf/issues/23",
     "example": false
-  },
-  {
-    "id": "project-24",
-    "title": "Test the complete keyboard-only contribution journey",
-    "description": "Navigate from skip link through filters to a mission and contribution guide. check focus visibility and order. record browser and reproducible findings.",
-    "organization": "OneMealForward",
-    "kind": "project",
-    "location": "Worldwide",
-    "languages": [
-      "English"
-    ],
-    "skill": "Accessibility",
-    "mode": "Online",
-    "effort": "30–60 min",
-    "status": "verified",
-    "verifiedAt": "2026-11-18",
-    "expiresAt": "2027-02-16",
-    "url": "https://github.com/onemealforward/omf/issues/24",
-    "evidence": "https://github.com/onemealforward/omf/issues/24",
-    "example": false
   }
 ]

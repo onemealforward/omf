@@ -181,3 +181,9 @@ test('timeouts and API outages do not report a closed task', async () => {
       [{ id: mission.id, reason }]);
   }
 });
+
+test('closed tasks #22 and #24 stay out of the board and beginner links', async () => {
+  for (const path of ['site/data/missions.json', 'site/index.html', 'docs/first-contribution.md']) {
+    assert.doesNotMatch(await readFile(path, 'utf8'), /\/issues\/(?:22|24)\b/, path);
+  }
+});
