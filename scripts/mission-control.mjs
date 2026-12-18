@@ -9,7 +9,10 @@ const project = api + '/orgs/onemealforward/projectsV2/1';
 const issues = api + '/repos/' + repo + '/issues';
 const fields = {Status: 461245501, Focus: 461246256};
 const statuses = ['Backlog', 'Ready', 'In Progress', 'In Review', 'Blocked', 'Done'];
-const reference = JSON.parse(readFileSync(new URL('./mission-control.json', import.meta.url)));
+
+function loadReference(read = readFileSync) {
+  return JSON.parse(read(new URL('./mission-control.json', import.meta.url)));
+}
 
 class Incomplete extends Error {}
 function requireData(condition, reason) {
@@ -18,6 +21,8 @@ function requireData(condition, reason) {
 const validNumber = n => Number.isSafeInteger(n) && n > 0;
 
 function expected(ref) {
+  requireData(ref?.statuses && typeof ref.statuses === 'object' && !Array.isArray(ref.statuses) &&
+    Array.isArray(ref.focus), 'Invalid statuses or focus list');
   const pinned = new Map();
   for (const [status, numbers] of Object.entries(ref.statuses)) {
     requireData(statuses.includes(status) && Array.isArray(numbers), 'Invalid status reference');
@@ -86,7 +91,7 @@ function numbers(items, key) {
   return ids.sort((a, b) => a - b);
 }
 
-export function compare({open, cards, focus, intake}, ref = reference, now = Date.now()) {
+export function compare({open, cards, focus, intake}, ref = loadReference(), now = Date.now()) {
   const pinned = expected(ref);
   const source = new Map();
   for (const issue of open) {
@@ -97,7 +102,11 @@ export function compare({open, cards, focus, intake}, ref = reference, now = Dat
   }
   numbers(cards, c => c.id);
   const active = new Map();
-  const problems = [];
+  const byId = new Map();
+  const findings = new Map();
+  function report(rule, n, message) {
+    findings.set(rule + ':' + n, message + ' #' + n);
+  }
   const unchecked = [];
   const seen = new Set();
   for (const card of cards) {
@@ -108,57 +117,77 @@ export function compare({open, cards, focus, intake}, ref = reference, now = Dat
       c.html_url === 'https://github.com/' + repo + '/' + path + '/' + c.number &&
       ['open', 'closed'].includes(c.state), 'Unrecognized item or project scope');
     const n = c.number;
-    if (seen.has(n)) problems.push('Duplicate card #' + n);
+    byId.set(card.id, n);
+    if (seen.has(n)) report('duplicate', n, 'Duplicate card');
     seen.add(n);
     if (card.archived_at !== null) {
       requireData(Number.isFinite(Date.parse(card.archived_at)), 'Invalid archive data');
-      if (c.state === 'open') problems.push('Archived open card #' + n);
+      if (c.state === 'open') report('archived-open', n, 'Archived open card');
       continue;
     }
     const status = selection(card, 'Status');
     const focused = selection(card, 'Focus') === 'Now';
     active.set(n, {id: card.id, status, focused, open: c.state === 'open'});
     if (c.state === 'open' ? source.get(n) !== c.node_id : source.has(n)) {
-      problems.push('Repository state or identity differs #' + n);
+      report('identity', n, 'Repository state or identity differs');
     }
     if (c.state !== 'open') continue;
-    if (status === 'Done') problems.push('Open work marked Done #' + n);
+    if (status === 'Done') report('open-done', n, 'Open work marked Done');
     if (!pinned.has(n)) {
       // Public item creator identifies the adding account even when timeline metadata is ambiguous.
       const bot = card.creator;
       if (bot?.type !== 'Bot' || bot.id !== 113052574 || bot.login !== 'github-project-automation[bot]') {
-        problems.push('Could not confirm GitHub project automation creator #' + n);
+        report('creator', n, 'Could not confirm GitHub project automation creator');
       }
     }
     if (!pinned.has(n) && status) {
       // Fast manual triage and an incorrect default can look identical between polls.
       const created = Date.parse(card.created_at);
       requireData(Number.isFinite(created), 'Missing project arrival time');
-      if (now - created < 60 * 60 * 1000) problems.push('Recent arrival already has Status. Check #' + n);
+      if (now - created < 60 * 60 * 1000) report('recent-status', n, 'Recent arrival already has Status. Check');
       unchecked.push(n);
     }
   }
   for (const n of source.keys()) {
-    if (!active.has(n)) problems.push('Missing open card #' + n);
+    if (!active.has(n)) report('missing-open', n, 'Missing open card');
   }
   for (const [n, status] of pinned) {
-    if (active.get(n)?.status !== status) problems.push('Check protected Status #' + n);
+    if (active.get(n)?.status !== status) report('protected-status', n, 'Check protected Status');
   }
-  const rows = [...active.values()];
-  const actualFocus = numbers(rows.filter(c => c.focused), c => c.id);
-  const intended = ref.focus.map(n => active.get(n)?.id).sort((a, b) => a - b);
-  const filteredFocus = numbers(focus, c => c.id);
-  if (actualFocus.join() !== intended.join() || actualFocus.join() !== filteredFocus.join()) {
-    problems.push('Focus 10 membership differs');
+  function membership(rule, label, expectedItems, observedItems, cardIds = false) {
+    const expected = new Set(expectedItems), observed = new Set(observedItems);
+    function difference(left, right, direction) {
+      for (const item of left) {
+        if (right.has(item)) continue;
+        const n = cardIds ? byId.get(item) : item;
+        const key = rule + ':' + direction;
+        const message = label + ' ' + direction;
+        if (n !== undefined) report(key, n, message);
+        else findings.set(key + ':card:' + item, message + ' card ID ' + item);
+      }
+    }
+    difference(expected, observed, 'missing');
+    difference(observed, expected, 'unexpected');
   }
-  const blank = numbers(rows.filter(c => c.open && !c.status), c => c.id);
-  if (blank.join() !== numbers(intake, c => c.id).join()) problems.push('Intake membership differs');
-  if (rows.some(c => c.focused && (!c.status || !c.open))) problems.push('Untriaged or closed item in Focus');
-  return {open: source.size, protected: pinned.size, focus: actualFocus.length, intake: blank.length,
-    unchecked: unchecked.length, problems};
+
+  const focused = [], blank = [];
+  for (const [n, card] of active) {
+    if (card.open && !card.status) blank.push(card.id);
+    if (!card.focused) continue;
+    focused.push(n);
+    if (!card.status || !card.open) report('invalid-focus', n, 'Untriaged or closed item in Focus');
+  }
+  membership('configured-focus', 'Focus 10 configured vs active Focus', ref.focus, focused);
+  membership('filtered-focus', 'Focus 10 active vs filtered Focus',
+    focused.map(n => active.get(n).id), numbers(focus, c => c.id), true);
+  membership('filtered-intake', 'Intake membership expected vs filtered Intake',
+    blank, numbers(intake, c => c.id), true);
+  const ordered = new Map([...findings].sort(([a], [b]) => a.localeCompare(b, 'en', {numeric: true})));
+  return {open: source.size, protected: pinned.size, focus: focused.length, intake: blank.length,
+    unchecked: unchecked.length, findings: ordered, problems: [...ordered.values()]};
 }
 
-async function inspect(fetcher) {
+async function inspect(fetcher, ref) {
   const {data} = await request(project, fetcher);
   requireData(data.node_id === 'PVT_kwDOFdvGi84BwAAa' && data.owner.login === 'onemealforward' &&
     data.public === true && data.number === 1 && data.state === 'open', 'Check project identity or visibility');
@@ -167,21 +196,40 @@ async function inspect(fetcher) {
   const cards = await items();
   const focus = await items({q: 'repo:' + repo + ' focus:Now'});
   const intake = await items({q: 'repo:' + repo + ' is:open no:status'});
-  return compare({open, cards, focus, intake});
+  return compare({open, cards, focus, intake}, ref);
 }
 
-export async function monitor(fetcher = fetch, pause = sleep, log = console.log) {
+export async function monitor(fetcher = fetch, pause = sleep, log = console.log, readReference) {
+  let ref;
+  try {
+    ref = loadReference(readReference);
+    expected(ref);
+  } catch (error) {
+    const reason = error instanceof Incomplete ? error.message :
+      error instanceof SyntaxError ? 'Invalid JSON' : 'Cannot read file';
+    log('Configuration error in scripts/mission-control.json. ' + reason + '.');
+    return 2;
+  }
+  let previous = new Map();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await inspect(fetcher);
-      if (!attempt && result.problems.length) {
+      const result = await inspect(fetcher, ref);
+      if (!attempt && result.findings.size) {
+        previous = result.findings;
         log('Rechecking after a possible project update.');
       } else {
         log('Open: ' + result.open + ' | Protected statuses: ' + result.protected +
           ' | Focus: ' + result.focus + ' | Intake: ' + result.intake);
         if (result.unchecked) log('Triaged outside status reference: ' + result.unchecked + '. Prior Intake unverified.');
-        for (const problem of result.problems) log(problem);
-        return result.problems.length ? 1 : 0;
+        if (!result.findings.size) return 0;
+        let confirmed = false;
+        for (const [key, message] of result.findings) {
+          const repeated = previous.has(key);
+          if (repeated) confirmed = true;
+          log((repeated ? 'Confirmed: ' : 'Unconfirmed: ') + message);
+        }
+        if (!confirmed) log('No finding repeated across two complete reads.');
+        return confirmed ? 1 : 2;
       }
     } catch (error) {
       if (attempt || error?.cause === 'limited') {

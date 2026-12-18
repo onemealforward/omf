@@ -29,12 +29,12 @@ function add(data, n, status = null, focus = null, type = 'Issue') {
   if (!status) data.intake.push(card);
   return card;
 }
-function fixture() {
+function fixture(reference = ref) {
   const data = {open: [], cards: [], focus: [], intake: [],
     project: {node_id: 'PVT_kwDOFdvGi84BwAAa', owner: {login: 'onemealforward'},
       public: true, number: 1, state: 'open'}};
-  for (const [status, numbers] of Object.entries(ref.statuses)) {
-    for (const n of numbers) add(data, n, status, ref.focus.includes(n) ? 'Now' : null);
+  for (const [status, numbers] of Object.entries(reference.statuses)) {
+    for (const n of numbers) add(data, n, status, reference.focus.includes(n) ? 'Now' : null);
   }
   return data;
 }
@@ -50,9 +50,9 @@ function server(data, intercept = () => undefined) {
     return intercept(part, url, init) ?? Response.json(data[part]);
   };
 }
-async function run(fetcher, onPause = () => {}) {
+async function run(fetcher, onPause = () => {}, readReference) {
   const log = [], waits = [];
-  const code = await monitor(fetcher, async ms => { waits.push(ms); onPause(); }, line => log.push(line));
+  const code = await monitor(fetcher, async ms => { waits.push(ms); onPause(); }, line => log.push(line), readReference);
   return {code, waits, log: log.join('\n')};
 }
 
@@ -115,7 +115,10 @@ test('detect a same-count swap in both API results and cards', () => {
   const before = data.focus[0];
   [before.fields[1], other.fields[1]] = [other.fields[1], before.fields[1]];
   data.focus[0] = other;
-  assert.match(compare(data).problems.join(), /Focus 10/);
+  assert.deepEqual(compare(data).problems, [
+    'Focus 10 configured vs active Focus missing #' + before.content.number,
+    'Focus 10 configured vs active Focus unexpected #' + other.content.number
+  ]);
 });
 
 test('reject invalid references, wrong identities and unreadable fields', () => {
@@ -157,6 +160,98 @@ test('missing, duplicate, archived, changed, wrong filter and wrong issue fail a
     assert.equal(result.code, 1);
     assert.deepEqual(result.waits, [30000]);
     assert.match(result.log, message);
+  }
+});
+
+// Keep these scenarios independent of future changes to the protected cards.
+const focusNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 12, 34];
+const reference = {focus: focusNumbers, statuses: {Ready: focusNumbers}};
+const readSynthetic = () => JSON.stringify(reference);
+
+test('a 503 cannot confirm a Focus mismatch on retry', async () => {
+  const data = fixture(reference);
+  data.focus = data.focus.filter(c => c.content.number !== 34);
+  let retry = false;
+  const result = await run(server(data, () => retry ? undefined : new Response('', {status: 503})),
+    () => { retry = true; }, readSynthetic);
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.waits, [30000]);
+  assert.match(result.log, /Unconfirmed: .*filtered Focus missing #34/);
+  assert.doesNotMatch(result.log, /Confirmed:/);
+});
+
+test('recovered Focus cannot confirm a new Intake mismatch', async () => {
+  const data = fixture(reference);
+  add(data, 900);
+  const focus = data.focus;
+  data.focus = focus.filter(c => c.content.number !== 34);
+  const result = await run(server(data), () => { data.focus = focus; data.intake = []; }, readSynthetic);
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.waits, [30000]);
+  assert.match(result.log, /Unconfirmed: .*filtered Intake missing #900/);
+  assert.doesNotMatch(result.log, /Confirmed:|#34/);
+});
+
+test('only the same missing Focus number persists across complete reads', async () => {
+  for (const persists of [false, true]) {
+    const data = fixture(reference);
+    const focus = data.focus;
+    data.focus = focus.filter(c => c.content.number !== 12);
+    const result = await run(server(data), () => {
+      data.focus = focus.filter(c => c.content.number !== 34 && (!persists || c.content.number !== 12));
+    }, readSynthetic);
+    assert.equal(result.code, persists ? 1 : 2);
+    assert.deepEqual(result.waits, [30000]);
+    assert.match(result.log, /Unconfirmed: .*filtered Focus missing #34/);
+    if (persists) assert.match(result.log, /Confirmed: .*filtered Focus missing #12/);
+    else assert.doesNotMatch(result.log, /Confirmed:|#12/);
+  }
+});
+
+test('a missing number moving from configured to filtered Focus is unconfirmed', async () => {
+  const data = fixture(reference);
+  const card = data.focus.find(c => c.content.number === 34);
+  data.focus = data.focus.filter(c => c !== card);
+  const field = card.fields[1];
+  const value = field.value;
+  field.value = null;
+  const result = await run(server(data), () => { field.value = value; }, readSynthetic);
+  assert.equal(result.code, 2);
+  assert.match(result.log, /Unconfirmed: .*filtered Focus missing #34/);
+});
+
+test('unexpected results use stable numbers or explicitly identified card IDs', () => {
+  const data = fixture(reference);
+  data.intake.push({id: 9999}, ...data.focus);
+  const {problems} = compare(data, reference);
+  assert.ok(problems.includes('Intake membership expected vs filtered Intake unexpected #34'));
+  assert.ok(problems.includes('Intake membership expected vs filtered Intake unexpected card ID 9999'));
+  data.intake.reverse();
+  assert.deepEqual(compare(data, reference).problems, problems);
+});
+
+test('an incomplete retry cannot confirm a missing Focus item', async () => {
+  const data = fixture();
+  data.focus.pop();
+  let retry = false;
+  const result = await run(server(data, part => retry && part === 'intake' ?
+    new Response('', {status: 503}) : undefined), () => { retry = true; });
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.waits, [30000]);
+  assert.match(result.log, /Check incomplete.*503/);
+  assert.doesNotMatch(result.log, /Confirmed:/);
+});
+
+test('missing, malformed or invalid reference stops before any public read', async () => {
+  for (const read of [() => { throw new Error('PRIVATE'); }, () => '{PRIVATE', () => 'null',
+    () => '{}', () => JSON.stringify({...ref, focus: '1234567890'})]) {
+    let calls = 0;
+    const result = await run(() => { calls++; }, undefined, read);
+    assert.equal(result.code, 2);
+    assert.match(result.log, /Configuration error.*mission-control.json/);
+    assert.doesNotMatch(result.log, /PRIVATE/);
+    assert.equal(calls, 0);
+    assert.deepEqual(result.waits, []);
   }
 });
 
