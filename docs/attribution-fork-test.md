@@ -10,3 +10,5 @@ Do not merge this branch.
 Synthetic committer case.
 
 Synthetic author and committer on a merge.
+
+Linked follow-up after mixed attribution.
