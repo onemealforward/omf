@@ -1,0 +1,162 @@
+name: Commit attribution
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  attribution:
+    name: Commit attribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check GitHub account links for every PR commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: node {0}
+        run: |
+          // A pending promise alone cannot keep Node alive. Only a complete success clears this.
+          process.exitCode = 2;
+          const { GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA, GH_TOKEN, PR_NUMBER, PR_HEAD } = process.env;
+          const number = /^refs\/pull\/([1-9]\d*)\/merge$/.exec(GITHUB_REF)?.[1];
+          const repo = `https://api.github.com/repos/${GITHUB_REPOSITORY}`;
+          const pull = `/pulls/${number}`;
+          const bots = new Map([[49699333, 'dependabot[bot]'], [41898282, 'github-actions[bot]']]);
+          const isSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+          function isAccount(account) {
+            return Number.isSafeInteger(account?.id) && account.id > 0 &&
+              typeof account.login === 'string' && account.login.length > 0 &&
+              (account.type === 'Bot' || (account.type === 'User' && /^[\w-]+$/.test(account.login)));
+          }
+
+          class Inconclusive extends Error {}
+          function requireData(condition, reason) {
+            if (!condition) throw new Inconclusive(reason);
+          }
+
+          async function read(path) {
+            const response = await fetch(repo + path, {
+              headers: {
+                Accept: 'application/vnd.github+json',
+                ...(path.startsWith('/pulls/') && { Authorization: `Bearer ${GH_TOKEN}` }),
+                'X-GitHub-Api-Version': '2026-03-10'
+              },
+              redirect: 'error',
+              signal: AbortSignal.timeout(15000)
+            }).catch(() => { throw new Inconclusive('GitHub request failed or timed out.'); });
+            requireData(response.status === 200, `GitHub returned HTTP ${response.status}.`);
+            const data = await response.json().catch(() => {
+              throw new Inconclusive('Could not read a complete JSON response.');
+            });
+            const links = response.headers.get('link')?.split(',') ?? [];
+            const relations = links.map(link => {
+              const match = /^\s*<[^>]+>\s*;\s*rel\s*=\s*("?)(first|prev|next|last)\1\s*$/i.exec(link);
+              requireData(match, 'Malformed GitHub pagination header.');
+              return match[2].toLowerCase();
+            });
+            return { data, next: relations.includes('next') };
+          }
+
+          async function eventRevision() {
+            requireData(GH_TOKEN && number && (!PR_NUMBER || PR_NUMBER === number),
+              'Missing token or inconsistent pull request event.');
+            if (PR_HEAD) {
+              requireData(isSha(PR_HEAD), 'Invalid event head.');
+              return { head: PR_HEAD };
+            }
+            // A fork event may omit the payload. Use the immutable test merge, never a moving ref.
+            // Read only public Git metadata without requesting contents permission.
+            requireData(isSha(GITHUB_SHA), 'Missing event merge SHA.');
+            const { data: merge } = await read(`/git/commits/${GITHUB_SHA}`);
+            requireData(merge?.sha === GITHUB_SHA && Array.isArray(merge.parents) &&
+              merge.parents.length === 2 && merge.parents.every(p => isSha(p?.sha)),
+              'Cannot verify the test merge parents.');
+            return { base: merge.parents[0].sha, head: merge.parents[1].sha };
+          }
+
+          async function snapshot(revision) {
+            const { data: pr } = await read(pull);
+            requireData(pr?.number === Number(number) && pr.state === 'open' &&
+              pr.base?.ref === 'main' && isSha(pr.base.sha), 'Expected an open PR targeting main.');
+            requireData(pr.head?.sha === revision.head, 'PR head changed or is missing. Check the latest run.');
+            if (revision.base) {
+              requireData(pr.merge_commit_sha === GITHUB_SHA && pr.base.sha === revision.base,
+                'Test merge no longer matches the PR. Check the latest run.');
+            }
+            requireData(Number.isSafeInteger(pr.commits) && pr.commits > 0, 'Invalid PR commit count.');
+            requireData(pr.commits <= 250, 'PR exceeds the 250-commit API limit. Consider smaller PRs for a complete check.');
+            return { count: pr.commits, base: pr.base.sha };
+          }
+
+          async function check() {
+            const revision = await eventRevision();
+            console.log(`Checking PR #${number} at ${revision.head}`);
+            const before = await snapshot(revision);
+            const commits = new Map();
+            for (let page = 1; commits.size < before.count; page++) {
+              const { data, next } = await read(`${pull}/commits?per_page=100&page=${page}`);
+              const remaining = before.count - commits.size;
+              requireData(Array.isArray(data) && data.length === Math.min(100, remaining) &&
+                next === (remaining > 100), `Incomplete or inconsistent commit page ${page}.`);
+              for (const commit of data) {
+                requireData(isSha(commit?.sha) && commit.sha !== before.base && !commits.has(commit.sha) &&
+                  Array.isArray(commit.parents) && commit.parents.every(p => isSha(p?.sha)),
+                  `Malformed or duplicate commit on page ${page}.`);
+                commits.set(commit.sha, commit);
+              }
+            }
+
+            // Reject mixed pages even if the total matches. Parents outside the PR are expected.
+            const visited = new Set();
+            const visiting = new Set();
+            function visit(sha) {
+              if (visited.has(sha) || !commits.has(sha)) return;
+              requireData(!visiting.has(sha), 'Circular commit ancestry.');
+              visiting.add(sha);
+              for (const parent of commits.get(sha).parents) visit(parent.sha);
+              visiting.delete(sha);
+              visited.add(sha);
+            }
+            visit(revision.head);
+            requireData(visited.size === before.count, 'Commit list does not match the event head.');
+            const after = await snapshot(revision);
+            requireData(before.count === after.count && before.base === after.base,
+              'PR base or commit count changed during the check.');
+
+            const failures = [];
+            const unresolved = [];
+            for (const commit of commits.values()) {
+              for (const field of ['author', 'committer']) {
+                const account = commit[field];
+                if (account === null) {
+                  failures.push(`${commit.sha} missing ${field} account link`);
+                } else if (!isAccount(account)) {
+                  unresolved.push(`${commit.sha} malformed ${field} account`);
+                } else if (account.type === 'Bot' && bots.get(account.id) !== account.login) {
+                  unresolved.push(`${commit.sha} ${field} bot needs policy review`);
+                }
+              }
+            }
+            for (const issue of [...failures, ...unresolved]) console.log(issue);
+            requireData(!unresolved.length, 'Review the account issues listed above.');
+            if (failures.length) {
+              console.error('::error::Attribution failed (advisory). Ask contributors to check their GitHub account links privately. See docs/commit-attribution.md.');
+              process.exitCode = 1;
+            } else {
+              console.log(`Both accounts linked on every commit at ${revision.head} (total ${commits.size}).`);
+              process.exitCode = 0;
+            }
+          }
+
+          check().catch(error => {
+            // Never log raw response bodies, request errors or commit metadata.
+            const reason = error instanceof Inconclusive ? error.message : 'Unexpected runtime error.';
+            console.error(`::error::Inconclusive (advisory). ${reason} See docs/commit-attribution.md for next steps.`);
+            process.exitCode = 2;
+          });
