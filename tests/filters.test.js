@@ -103,7 +103,7 @@ test('extended Latin accents beyond Spanish acute vowels are preserved', () => {
     'Rôle', 'Role',           // circumflex (preserved)
     'Sûr', 'Sur',             // circumflex (preserved)
     'Über', 'Uber',           // diaeresis (preserved)
-    'Angström', 'Angstrom',   // ring (preserved) — Angström only isolates the ring accent
+    'Ångström', 'Angström',   // ring (preserved) — keep ö in both titles
     'Æther', 'Aether',        // ligature (preserved)
     'Øresund', 'Oresund',     // slash (preserved)
     'Þing', 'Thing',          // thorn (preserved)
