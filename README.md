@@ -4,7 +4,7 @@
 
 OneMealForward prepares free volunteer technical help for food-relief organizations. The current website lists project tasks in writing, translation, research, design, accessibility, and development. Organization requests require review before publication or work authorization.
 
-[Explore the mission board](https://onemealforward.dev/) · [Find your first task](https://github.com/onemealforward/omf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Join the community](https://github.com/onemealforward/omf/discussions)
+[Explore the mission board](https://onemealforward.com/) · [Find your first task](https://github.com/onemealforward/omf/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Join the community](https://github.com/onemealforward/omf/discussions)
 
 ## What works today
 
