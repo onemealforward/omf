@@ -7,4 +7,6 @@ Only this marker changes during the test.
 All unlinked identities in the test series are synthetic.
 Do not merge this branch.
 
-Testing the advisory check only.
+Synthetic committer case.
+
+Synthetic author and committer on a merge.
