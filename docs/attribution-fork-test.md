@@ -1,6 +1,6 @@
 # Temporary public fork test
 
-Linked control revision.
+Synthetic author case.
 
 This draft checks commit account associations on GitHub.
 Only this marker changes during the test.
