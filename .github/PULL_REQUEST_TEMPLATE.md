@@ -10,3 +10,4 @@ Closes #
 - [ ] Any organization listing includes consent evidence, reviewer, review date, and expiry.
 
 For visible changes, add privacy-safe screenshots or explain how to review them.
+<!-- Contributor credit is prepared automatically outside the repository. -->
