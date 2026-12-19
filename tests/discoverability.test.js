@@ -8,7 +8,7 @@ test('the homepage avoids unsupported launch claims', async () => {
 });
 
 test('discovery files consistently use the public custom domain', async () => {
-  const home = 'https://onemealforward.dev/';
+  const home = 'https://onemealforward.com/';
   const [html, sitemap, robots, readme] = await Promise.all(
     ['site/index.html', 'site/sitemap.xml', 'site/robots.txt', 'README.md']
       .map(path => readFile(path, 'utf8').catch(error => {

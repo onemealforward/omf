@@ -11,7 +11,7 @@ Measure accepted useful work, review responsiveness, and verified organization n
 
 The homepage is the only page in the project sitemap. Keep its canonical URL,
 Open Graph URL, preview image and sitemap aligned with the public website at
-https://onemealforward.dev/ (hosted on GitHub Pages). The preview uses the site's own illustrated plate. Update its
+https://onemealforward.com/ (hosted on GitHub Pages). The preview uses the site's own illustrated plate. Update its
 alternative text and dimensions when replacing the image.
 
 The custom domain serves this site at the host root, so its robots.txt

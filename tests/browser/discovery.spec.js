@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readdir } from 'node:fs/promises';
 
-const home = new URL('https://onemealforward.dev/');
+const home = new URL('https://onemealforward.com/');
 const repo = 'https://github.com/onemealforward/omf';
 
 test.describe('published files', () => {
@@ -54,7 +54,7 @@ test.describe('published files', () => {
     expect((await robotsFile.text()).trim().split(/\r?\n/)).toEqual([
       'User-agent: *',
       'Disallow:',
-      'Sitemap: https://onemealforward.dev/sitemap.xml'
+      'Sitemap: https://onemealforward.com/sitemap.xml'
     ]);
 
     // Review each new HTML route before including it in the Pages artifact.
