@@ -1,6 +1,10 @@
 # Commit attribution for pull requests to main
 
-**Advisory pending review and hosted verification.** The [workflow](../.github/workflows/commit-attribution.yml)
+**Commit attribution is advisory.** A failed or inconclusive result flags an issue for reviewers
+and does not block merging. The required `test` check, Code Owner approval and all other
+review requirements still apply.
+
+The [workflow](../.github/workflows/commit-attribution.yml)
 checks the top-level `author` and `committer` accounts on every [PR commit](https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request),
 including merges. Forks follow the same rule. No organization membership or email domain is required.
 Linked users include GitHub's web committer (`web-flow`). The proposed bot list matches both account ID
@@ -15,15 +19,15 @@ establish a link.
 - **Attribution failed** (exit 1) means GitHub returned a null account. Use the reported SHA and field.
   Ask the contributor to [check account settings privately](https://docs.github.com/en/pull-requests/how-tos/commit-changes/troubleshooting-commits)
   and rerun after linking an address they control. They can use their GitHub noreply address for future commits.
-  If earlier commits still fail, coordinate a corrected replacement PR with the contributors, preserving authorship.
+  If earlier commits still fail, discuss possible corrections with the contributors and preserve authorship.
   A linked final commit alone cannot repair earlier gaps. Never request addresses in public.
 - **Inconclusive** (exit 2) means the check could not establish a complete, stable result. Wait for the latest
   head's run if the PR changed. Check permissions, rate limits or API availability and retry transient failures.
   Investigate malformed data or unknown bots and address any missing links also reported.
-  Split PRs above the API limit of 250 commits.
-  Both outcomes fail the job. Hold merge until a complete check passes.
+  For PRs above the API limit of 250 commits, splitting the work into smaller PRs is an option
+  if contributors want a complete automated check.
 
-## Before requiring the check
+## If enforcement is proposed
 
 GitHub runs [`pull_request`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
 from the test merge, so a PR can change this workflow or introduce a job with the same name.
@@ -42,7 +46,8 @@ A successful `pull_request_target` run alone does not establish a check on the P
    Confirm the job ran in this workflow and its `head_sha`, app, conclusion and PR checks agree.
    A missing or skipped job supplies no attribution evidence. Verify a stale run cannot satisfy the
    [current check](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
-3. Only after verification, add **Commit attribution** (source **GitHub Actions**, app ID `15368`) to
-   **Require status checks to pass** in the existing main ruleset. Keep strict up-to-date checks,
+3. Enforcement requires a separate decision after verification. If both Co-Owners approve,
+   add **Commit attribution** (source **GitHub Actions**, app ID `15368`) to the existing main
+   ruleset under **Require status checks to pass**. Keep strict up-to-date checks,
    `test`, Code Owner and all other review rules. App selection alone cannot identify the workflow file.
    To roll back with approval, remove only this new requirement first, then revert the patch by reviewed PR.

@@ -90,7 +90,7 @@ jobs:
                 'Test merge no longer matches the PR. Check the latest run.');
             }
             requireData(Number.isSafeInteger(pr.commits) && pr.commits > 0, 'Invalid PR commit count.');
-            requireData(pr.commits <= 250, 'PR exceeds the 250-commit API limit. Split the PR.');
+            requireData(pr.commits <= 250, 'PR exceeds the 250-commit API limit. Consider smaller PRs for a complete check.');
             return { count: pr.commits, base: pr.base.sha };
           }
 
@@ -146,7 +146,7 @@ jobs:
             for (const issue of [...failures, ...unresolved]) console.log(issue);
             requireData(!unresolved.length, 'Review the account issues listed above.');
             if (failures.length) {
-              console.error('::error::Attribution failed. Ask contributors to check their GitHub account links privately. See docs/commit-attribution.md.');
+              console.error('::error::Attribution failed (advisory). Ask contributors to check their GitHub account links privately. See docs/commit-attribution.md.');
               process.exitCode = 1;
             } else {
               console.log(`Both accounts linked on every commit at ${revision.head} (total ${commits.size}).`);
@@ -157,6 +157,6 @@ jobs:
           check().catch(error => {
             // Never log raw response bodies, request errors or commit metadata.
             const reason = error instanceof Inconclusive ? error.message : 'Unexpected runtime error.';
-            console.error(`::error::Inconclusive. ${reason} Resolve the cause and rerun on the latest head. See docs/commit-attribution.md.`);
+            console.error(`::error::Inconclusive (advisory). ${reason} See docs/commit-attribution.md for next steps.`);
             process.exitCode = 2;
           });
