@@ -12,7 +12,7 @@ body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 -
 a { color: inherit; text-underline-offset: 4px; }
 a:hover { text-decoration-thickness: 2px; }
 button, input, select { font: inherit; }
-a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #a34d24; outline-offset: 4px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, #result-count:focus-visible, .mission-card h3:focus-visible { outline: 3px solid #a34d24; outline-offset: 4px; }
 .wrap { width: min(1160px, calc(100% - 64px)); margin-inline: auto; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 84px; border-bottom: 1px solid var(--line); }
 .brand { text-decoration: none; font-size: 23px; font-weight: 750; letter-spacing: -.8px; white-space: nowrap; }

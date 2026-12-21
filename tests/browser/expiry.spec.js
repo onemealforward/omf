@@ -142,7 +142,8 @@ test('initial and filtered rendering succeed with no active element', async ({ p
   await loadMissions(page);
   await page.getByLabel('Search missions', { exact: true }).fill('mission 1');
   await expect(page.locator('.mission-card')).toHaveCount(1);
-  await expect(page.locator('#result-count')).toHaveText('1 missions match · showing 1');
+  await page.clock.runFor(400);
+  await expect(page.locator('#result-count')).toHaveText('1 mission matches · showing 1');
 });
 
 test('malformed expiry removes recruitment actions and verified partner counts', async ({ page }) => {

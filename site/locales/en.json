@@ -2,6 +2,7 @@
   "brand": "OneMealForward",
   "search": "Search missions",
   "results": "missions match",
+  "resultSingular": "mission matches",
   "empty": "No missions match these filters. Try another skill or clear your filters.",
   "open": "View task on GitHub",
   "verified": "Project task",

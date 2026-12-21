@@ -35,7 +35,9 @@ function card(m, strings, now, refresh) {
     action.setAttribute('aria-label', `${strings.open}: ${m.title}`); bottom.append(action);
   } else bottom.append(element('span', 'Not accepting volunteers'));
   const evidence = element('p', '', 'card-evidence');
-  evidence.append(link(`Evidence · reviewed ${m.verifiedAt}`, m.evidence), document.createTextNode(` · expires ${m.expiresAt}`));
+  const evidenceLink = link(`Evidence · reviewed ${m.verifiedAt}`, m.evidence);
+  evidenceLink.setAttribute('aria-label', `Evidence · reviewed ${m.verifiedAt} for ${m.title}`);
+  evidence.append(evidenceLink, document.createTextNode(` · expires ${m.expiresAt}`));
   article.append(top, title, element('p', m.organization, 'org'), element('p', m.description, 'description'), tags, bottom, evidence);
   return article;
 }
@@ -45,9 +47,10 @@ try {
   const [missions, strings, impact] = await Promise.all(responses.map(r => r.json()));
   let limit = 6;
   let expiryTimer;
+  let countTimer;
   const more = element('button', 'Show more missions', 'button show-more'); more.type = 'button';
   grid.after(more);
-  function render() {
+  function render(countDelay = 0) {
     const now = new Date();
     const focused = document.activeElement;
     const focusedTitle = focused && grid.contains(focused) ? focused.closest('.mission-card')?.querySelector('h3')?.id : null;
@@ -55,7 +58,10 @@ try {
     const focusedHref = focused?.getAttribute('href');
     const filtered = filterMissions(missions, Object.fromEntries(new FormData(form)), now);
     grid.replaceChildren(...filtered.slice(0, limit).map(m => card(m, strings, now, render)));
-    count.textContent = `${filtered.length} ${strings.results} · showing ${Math.min(limit, filtered.length)}`;
+    const countText = `${filtered.length} ${filtered.length === 1 ? strings.resultSingular : strings.results} · showing ${Math.min(limit, filtered.length)}`;
+    clearTimeout(countTimer);
+    if (countDelay) countTimer = setTimeout(() => { count.textContent = countText; }, countDelay);
+    else count.textContent = countText;
     empty.hidden = filtered.length > 0; empty.textContent = strings.empty; more.hidden = filtered.length <= limit;
     document.querySelector('#partner-count').textContent = missions.filter(m => !m.example && m.kind === 'organization' && effectiveStatus(m, now) === 'verified').length;
     // Keep focus in the same card; if filtering removes it, announce results.
@@ -73,7 +79,7 @@ try {
     if (Number.isFinite(nextExpiry)) expiryTimer = setTimeout(render, Math.min(nextExpiry - now.getTime(), 2147483647));
   }
   form.addEventListener('submit', e => e.preventDefault());
-  form.addEventListener('input', () => { limit = 6; render(); });
+  form.addEventListener('input', event => { limit = 6; render(event.target.id === 'search' ? 400 : 0); });
   form.addEventListener('reset', () => { limit = 6; setTimeout(render, 0); });
   more.addEventListener('click', () => { const previous = limit; limit += 6; render(); const first = grid.children[previous]?.querySelector('a'); first?.focus(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
