@@ -353,9 +353,32 @@ test('focus moves to the result count when filtering removes the focused mission
   await expect(results).toHaveText('2 missions match · showing 2');
   await expect(results).toHaveAttribute('tabindex', '-1');
   await expect(results).toBeFocused();
+  const outline = await results.evaluate(element => { const style = getComputedStyle(element); return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor, offset: style.outlineOffset }; });
+  expect(outline).toEqual({ width: '3px', style: 'solid', color: 'rgb(163, 77, 36)', offset: '4px' });
   const staying = page.getByRole('link', { name: 'View task on GitHub: Keyboard stays visible mission' });
   await page.keyboard.press('Tab');
   await expect(staying).toBeFocused();
+});
+
+test('search result announcement is debounced, uses singular grammar, and evidence links name their mission', async ({ page }) => {
+  const { headings, search } = await openSearch(page, keyboardMissions());
+  await expect(page.locator('#result-count')).toHaveText('3 missions match · showing 3');
+  await search.fill('Keyboard stays visible');
+  await expect(headings).toHaveText(['Keyboard stays visible mission']);
+  await expect(page.locator('#result-count')).toHaveText('3 missions match · showing 3');
+  await page.clock.runFor(400);
+  await expect(page.locator('#result-count')).toHaveText('1 mission matches · showing 1');
+  await expect(page.getByRole('link', { name: 'Evidence · reviewed 2026-12-05 for Keyboard stays visible mission' })).toBeVisible();
+});
+
+test('focus moved to a mission heading keeps a visible outline', async ({ page }) => {
+  const { headings } = await openSearch(page, keyboardMissions());
+  const action = page.getByRole('link', { name: 'View task on GitHub: Keyboard expires first mission' });
+  await tabUntil(page, action);
+  await expectVisibleFocus(action);
+  await page.clock.runFor(12 * 60 * 60 * 1000 + 1000);
+  await expect(headings).toHaveText(['Keyboard stays visible mission', 'Keyboard expires first mission', 'Keyboard also stays mission']);
+  await expectVisibleFocus(page.getByRole('heading', { name: 'Keyboard expires first mission' }));
 });
 
 test('a first-time non-coder can find a task and understand comment submission',async({page},testInfo)=>{
